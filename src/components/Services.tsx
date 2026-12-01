@@ -85,7 +85,7 @@ export default function Services() {
                <motion.div
                 key={index}
                 variants={cardVariants}
-                className={`group cursor-none border border-slate-800/80 bg-slate-900/50 hover:bg-slate-900/80 p-8 flex flex-col justify-between transition-all duration-700 ${
+                className={`group border border-slate-800/80 bg-slate-900/50 hover:bg-slate-900/80 p-8 flex flex-col justify-between transition-all duration-700 ${
                   isLastItem ? "md:col-span-2 lg:col-span-1" : ""
                 }`}
               >

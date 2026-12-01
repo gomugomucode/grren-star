@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Navbar from "@/components/Navbar";
 import Hero from "@/components/Hero";
+import ProductDiagram from "@/components/home/ProductDiagram";
 
 import AboutSection from "@/components/AboutSection";
 import Products from "@/components/Products";
@@ -113,6 +114,7 @@ export default function Home() {
 
       <main className="flex-grow">
         <Hero />
+        <ProductDiagram />
         <Products limit={3} />
         <AboutSection />
         <ContactCTA />
