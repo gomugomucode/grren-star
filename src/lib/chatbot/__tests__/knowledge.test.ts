@@ -120,7 +120,7 @@ describe("POST /api/chat", () => {
     expect(payload.sources.length).toBeGreaterThan(0);
     expect(payload.sources.length).toBeLessThanOrEqual(3);
     expect(payload.sources[0]?.url).toBe("/products/automatic-sliding-gate");
-    expect(payload.answer.length).toBeLessThanOrEqual(600);
+    expect(payload.answer.length).toBeLessThanOrEqual(260);
     expect(/[.!?…]$/.test(payload.answer)).toBe(true);
   });
 

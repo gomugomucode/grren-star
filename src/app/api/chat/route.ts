@@ -16,7 +16,7 @@ const AI_GLOBAL_PER_DAY = 100;
 const MIN_SCORE = 3;
 const MAX_RESULTS = 3;
 const MAX_QUERY_LENGTH = 300;
-const MAX_ANSWER_LENGTH = 600;
+const MAX_ANSWER_LENGTH = 260;
 
 const STOP_WORDS = new Set([
   "a", "about", "an", "and", "are", "as", "at", "be", "by", "can", "do",
