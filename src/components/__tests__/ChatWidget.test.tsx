@@ -87,11 +87,50 @@ describe("ChatWidget", () => {
       ).toHaveAttribute("href", "/products/automatic-sliding-gate");
     });
 
+    expect(
+      screen.queryByText(
+        "Generated from our website content. Please confirm details with us."
+      )
+    ).not.toBeInTheDocument();
+
     fireEvent.keyDown(window, { key: "Escape" });
     await waitFor(() => {
       expect(
         screen.queryByRole("dialog", { name: "Greenstar Suppliers Assistant" })
       ).not.toBeInTheDocument();
+    });
+  });
+
+  it("shows the website-content AI disclaimer when ai: true is returned", async () => {
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        found: true,
+        ai: true,
+        answer: "Automatic sliding gates support residential and industrial properties.",
+        sources: [
+          {
+            title: "Automatic Sliding Gate",
+            url: "/products/automatic-sliding-gate",
+          },
+        ],
+      }),
+    } as Response);
+
+    render(<ChatWidget />);
+    fireEvent.click(screen.getByRole("button", { name: "Open support chat" }));
+
+    const input = screen.getByRole("textbox", { name: "Ask a question" });
+    fireEvent.change(input, { target: { value: "tell me about sliding gates" } });
+    fireEvent.submit(input.closest("form") as HTMLFormElement);
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(
+          "Generated from our website content. Please confirm details with us."
+        )
+      ).toBeInTheDocument();
     });
   });
 });

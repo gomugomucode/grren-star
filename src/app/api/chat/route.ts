@@ -1,14 +1,22 @@
 import { NextResponse } from "next/server";
 import MiniSearch from "minisearch";
 import { knowledgeBase, type KnowledgeDocument } from "@/lib/chatbot/knowledge";
+import { generateAnswer } from "@/lib/chatbot/llm";
+import {
+  consumeAiQuota,
+  getClientIp,
+  hashIp,
+  isBurstRateLimited,
+} from "@/lib/chatbot/limits";
 import { getWhatsAppLink, siteConfig } from "@/lib/site-config";
+
+const AI_PER_IP_PER_DAY = 3;
+const AI_GLOBAL_PER_DAY = 100;
 
 const MIN_SCORE = 3;
 const MAX_RESULTS = 3;
 const MAX_QUERY_LENGTH = 300;
 const MAX_ANSWER_LENGTH = 600;
-const RATE_LIMIT_MAX_REQUESTS = 20;
-const RATE_LIMIT_WINDOW_MS = 60_000;
 
 const STOP_WORDS = new Set([
   "a", "about", "an", "and", "are", "as", "at", "be", "by", "can", "do",
@@ -16,15 +24,6 @@ const STOP_WORDS = new Set([
   "our", "the", "their", "them", "they", "this", "to", "us", "we", "what",
   "when", "where", "which", "who", "why", "will", "with", "you", "your",
 ]);
-
-type RateLimitBucket = {
-  count: number;
-  resetAt: number;
-};
-
-// Note: In-memory per-IP rate limiting only persists within a single server instance;
-// replace with a shared store (e.g., Upstash Redis) in serverless production.
-const rateLimitStore = new Map<string, RateLimitBucket>();
 
 const searchIndex = new MiniSearch<KnowledgeDocument>({
   fields: ["title", "text"],
@@ -41,42 +40,6 @@ const searchIndex = new MiniSearch<KnowledgeDocument>({
 });
 
 searchIndex.addAll(knowledgeBase);
-
-function getClientIp(request: Request): string {
-  const forwardedFor = request.headers.get("x-forwarded-for");
-  if (forwardedFor) {
-    const firstIp = forwardedFor.split(",")[0]?.trim();
-    if (firstIp) return firstIp;
-  }
-  const realIp = request.headers.get("x-real-ip")?.trim();
-  return realIp || "local";
-}
-
-function isRateLimited(clientKey: string, now = Date.now()): boolean {
-  if (rateLimitStore.size > 1000) {
-    for (const [key, bucket] of rateLimitStore.entries()) {
-      if (bucket.resetAt <= now) {
-        rateLimitStore.delete(key);
-      }
-    }
-  }
-
-  const existing = rateLimitStore.get(clientKey);
-  if (!existing || existing.resetAt <= now) {
-    rateLimitStore.set(clientKey, {
-      count: 1,
-      resetAt: now + RATE_LIMIT_WINDOW_MS,
-    });
-    return false;
-  }
-
-  if (existing.count >= RATE_LIMIT_MAX_REQUESTS) {
-    return true;
-  }
-
-  existing.count += 1;
-  return false;
-}
 
 function trimToSentenceBoundary(text: string, maxLength = MAX_ANSWER_LENGTH): string {
   const normalized = text.replace(/\s+/g, " ").trim();
@@ -105,9 +68,23 @@ function trimToSentenceBoundary(text: string, maxLength = MAX_ANSWER_LENGTH): st
   return slice;
 }
 
+function buildNotFoundResponse(query: string) {
+  const message = `I couldn't find that answer on our website. Please call us at ${siteConfig.phoneDisplay} or reach us on WhatsApp and our team will be glad to help.`;
+  const whatsapp = getWhatsAppLink(
+    `Hello ${siteConfig.name}, I have a question: ${query}`
+  );
+
+  return NextResponse.json({
+    found: false,
+    message,
+    phone: siteConfig.phoneDisplay,
+    whatsapp,
+  });
+}
+
 export async function POST(request: Request) {
-  const clientIp = getClientIp(request);
-  if (isRateLimited(clientIp)) {
+  const ipHash = hashIp(getClientIp(request));
+  if (isBurstRateLimited(ipHash)) {
     return NextResponse.json(
       { error: "Too many requests. Please wait a minute and try again." },
       { status: 429 }
@@ -155,30 +132,66 @@ export async function POST(request: Request) {
     .slice(0, MAX_RESULTS);
 
   if (hits.length === 0) {
-    const message = `I couldn't find that answer on our website. Please call us at ${siteConfig.phoneDisplay} or reach us on WhatsApp and our team will be glad to help.`;
-    const whatsapp = getWhatsAppLink(
-      `Hello ${siteConfig.name}, I have a question: ${query}`
-    );
-
-    return NextResponse.json({
-      found: false,
-      message,
-      phone: siteConfig.phoneDisplay,
-      whatsapp,
-    });
+    return buildNotFoundResponse(query);
   }
 
   const bestHit = hits[0];
   const bestText = typeof bestHit.text === "string" ? bestHit.text : "";
-  const answer = trimToSentenceBoundary(bestText, MAX_ANSWER_LENGTH);
+  const keywordAnswer = trimToSentenceBoundary(bestText, MAX_ANSWER_LENGTH);
   const sources = hits.map((hit) => ({
     title: typeof hit.title === "string" ? hit.title : "",
     url: typeof hit.url === "string" ? hit.url : "/",
   }));
 
-  return NextResponse.json({
-    found: true,
-    answer,
-    sources,
+  if (!process.env.GEMINI_API_KEY?.trim()) {
+    return NextResponse.json({
+      found: true,
+      answer: keywordAnswer,
+      sources,
+    });
+  }
+
+  const { allowed } = await consumeAiQuota({
+    ipHash,
+    perIpPerDay: AI_PER_IP_PER_DAY,
+    globalPerDay: AI_GLOBAL_PER_DAY,
   });
+
+  if (!allowed) {
+    return NextResponse.json({
+      found: true,
+      answer: keywordAnswer,
+      sources,
+      aiLimited: true,
+    });
+  }
+
+  try {
+    const contexts = hits.map((hit) => ({
+      title: typeof hit.title === "string" ? hit.title : "",
+      text: typeof hit.text === "string" ? hit.text : "",
+    }));
+
+    const llmResult = await generateAnswer({
+      question: query,
+      contexts,
+    });
+
+    if (!llmResult.answerable) {
+      return buildNotFoundResponse(query);
+    }
+
+    return NextResponse.json({
+      found: true,
+      answer: llmResult.answer,
+      sources,
+      ai: true,
+    });
+  } catch {
+    return NextResponse.json({
+      found: true,
+      answer: keywordAnswer,
+      sources,
+    });
+  }
 }

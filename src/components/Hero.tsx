@@ -2,37 +2,12 @@
 
 import { useEffect, useState } from "react";
 import Image from "next/image";
-import { Check, ChevronLeft, ChevronRight } from "lucide-react";
+import { Check } from "lucide-react";
 import { motion, AnimatePresence, Variants } from "framer-motion";
 import OrderButtons from "@/components/OrderButtons";
+import { heroContent } from "@/lib/home-content";
 
-const facilities = [
-  {
-    image: "/Automatic Glass Doors.jpg",
-    title: "Automatic sliding glass doors",
-    description: "Clean, sensor-operated access for commercial spaces.",
-  },
-  {
-    image: "/slidinggate.jpg",
-    title: "Automatic sliding gates",
-    description: "Secure access for homes, businesses, and industrial sites.",
-  },
-  {
-    image: "/boom Barrier.jpg",
-    title: "Automatic boom barriers",
-    description: "Reliable vehicle control for parking and entry points.",
-  },
-  {
-    image: "/Garage Door.jpg",
-    title: "Automatic garage doors",
-    description: "Quiet, convenient access with remote operation.",
-  },
-  {
-    image: "/automaticrollingshutter.jpg",
-    title: "Automatic rolling shutters",
-    description: "Strong everyday protection for shops and warehouses.",
-  },
-];
+const { facilities, badge, headingLine1, headingHighlight, description, highlights } = heroContent;
 
 const staggerVariants: Variants = {
   hidden: { opacity: 0, y: 20 },
@@ -80,21 +55,21 @@ export default function Hero() {
             <motion.div variants={itemVariants} className="inline-flex items-center gap-3 mb-6 bg-white border border-slate-200 px-4 py-2 rounded-full shadow-sm">
               <span className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />
               <p className="text-xs font-semibold text-slate-800 tracking-widest uppercase">
-                Premium Automation in Nepal
+                {badge}
               </p>
             </motion.div>
             
             <motion.h1 variants={itemVariants} className="text-3xl sm:text-5xl lg:text-7xl font-bold tracking-tight text-slate-900 leading-[1.05] mb-6">
-              Access <br />
-              <span className="text-transparent bg-clip-text bg-gradient-to-r from-green-700 to-green-500">Perfected.</span>
+              {headingLine1} <br />
+              <span className="text-transparent bg-clip-text bg-gradient-to-r from-green-700 to-green-500">{headingHighlight}</span>
             </motion.h1>
             
             <motion.p variants={itemVariants} className="text-base sm:text-lg lg:text-xl text-slate-500 leading-relaxed max-w-xl mb-8 sm:mb-10 font-light">
-              Elevate your spaces with state-of-the-art gate motors, boom barriers, and smart home systems. Local expertise, world-class precision.
+              {description}
             </motion.p>
             
             <motion.div variants={itemVariants} className="flex flex-wrap gap-x-8 gap-y-4 text-sm text-slate-600 mb-10">
-              {["Nationwide Supply", "Expert Consultation", "Precision Installation"].map((item) => (
+              {highlights.map((item) => (
                 <span key={item} className="flex items-center gap-2 font-medium">
                   <Check className="h-4 w-4 text-green-600" />
                   {item}

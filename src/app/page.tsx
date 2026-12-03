@@ -8,25 +8,8 @@ import Products from "@/components/Products";
 import ContactCTA from "@/components/ContactCTA";
 import Footer from "@/components/Footer";
 import WhatsAppFloat from "@/components/WhatsAppFloat";
+import { homepageFaqs } from "@/lib/home-content";
 import { siteConfig } from "@/lib/site-config";
-
-const homepageFaqs = [
-  {
-    question: "How quickly can I order a sliding gate motor in Nepal?",
-    answer:
-      "Greenstar Suppliers responds fast by phone or WhatsApp, with delivery options across Nepal and installation advice for both residential and commercial gates.",
-  },
-  {
-    question: "Do you supply boom barriers for parking and access control?",
-    answer:
-      "Yes. We supply reliable automatic boom barriers for parking, industrial access, and commercial security in Nepal, including local support from Butwal.",
-  },
-  {
-    question: "Can you help me choose the right home automation package?",
-    answer:
-      "Our team can recommend smart home solutions for lighting, security, curtains, and access control, tailored to your budget and project in Nepal.",
-  },
-];
 
 export const metadata: Metadata = {
   title: "Entrance Automation Nepal | Gate Motors, Boom Barriers & Home Automation",

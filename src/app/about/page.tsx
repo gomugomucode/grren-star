@@ -5,11 +5,12 @@ import PageHeader from "@/components/PageHeader";
 import AboutSection from "@/components/AboutSection";
 import TrustSection from "@/components/TrustSection";
 import WhatsAppFloat from "@/components/WhatsAppFloat";
+import { aboutPageContent } from "@/lib/about";
 import { siteConfig } from "@/lib/site-config";
 
 export const metadata: Metadata = {
   title: `About Us | ${siteConfig.name}`,
-  description: "Learn about our mission to provide the best automation solutions in Nepal.",
+  description: aboutPageContent.metaDescription,
 };
 
 export default function AboutPage() {
@@ -19,8 +20,8 @@ export default function AboutPage() {
 
       <main className="flex-grow">
         <PageHeader 
-          title="Our Story"
-          subtitle="Delivering precision, durability, and a seamless client experience across Nepal since our inception."
+          title={aboutPageContent.title}
+          subtitle={aboutPageContent.subtitle}
         />
 
         <AboutSection />

@@ -9,53 +9,17 @@ import {
   CheckCircle2,
   Award,
 } from "lucide-react";
+import { trustSectionContent } from "@/lib/about";
 
-const trustPoints = [
-  {
-    icon: BadgeCheck,
-    title: "Certified Components",
-    description:
-      "Every product in our catalog meets IEC, CE, UL, and RoHS standards. We only stock from verified manufacturers and authorized distributors.",
-    highlights: ["IEC 61131-3 compliant", "CE & UL certified", "RoHS compliant"],
-  },
-  {
-    icon: Truck,
-    title: "Reliable Supply Chain",
-    description:
-      "Direct partnerships with tier-1 automation manufacturers ensure product authenticity, competitive pricing, and no counterfeit risk.",
-    highlights: ["Authorized distributor", "Original packaging", "Short lead times"],
-  },
-  {
-    icon: HeadphonesIcon,
-    title: "Technical Support",
-    description:
-      "Our team of certified automation engineers provides pre-sales specification support, wiring diagrams, and post-installation troubleshooting.",
-    highlights: ["Free pre-sales consultation", "Wiring & config support", "On-site commissioning"],
-  },
-  {
-    icon: ShieldCheck,
-    title: "Industrial-Grade Quality",
-    description:
-      "Products are tested for industrial environments: wide temperature ranges, vibration resistance, IP65–IP68 ratings, and EMC shielding.",
-    highlights: ["IP65–IP68 rated", "Wide temp range", "EMC shielded"],
-  },
-];
+const iconMap = {
+  badgeCheck: BadgeCheck,
+  truck: Truck,
+  headphones: HeadphonesIcon,
+  shieldCheck: ShieldCheck,
+};
 
-const certifications = [
-  "ISO 9001:2015",
-  "CE Marking",
-  "UL Listed",
-  "RoHS II",
-  "ATEX Certified",
-  "IECEx",
-];
-
-const metrics = [
-  { value: "98.5%", label: "On-time delivery rate" },
-  { value: "< 24hr", label: "Technical query response" },
-  { value: "12 months", label: "Standard warranty" },
-  { value: "0.02%", label: "Product defect rate" },
-];
+const { badge, heading, description, trustPoints, certifications, metrics } =
+  trustSectionContent;
 
 export default function TrustSection() {
   return (
@@ -66,20 +30,20 @@ export default function TrustSection() {
         <div className="text-center max-w-2xl mx-auto mb-14">
           <div className="section-label mb-3 mx-auto w-fit">
             <Award className="h-3 w-3" />
-            Why Choose Us
+            {badge}
           </div>
           <h2 className="text-3xl font-bold text-slate-900">
-            The Standard Engineers and Procurement Teams Trust
+            {heading}
           </h2>
           <p className="text-slate-500 mt-3 text-sm leading-relaxed">
-            From component specification to delivery and after-sales support, we maintain the quality and reliability that industrial operations require.
+            {description}
           </p>
         </div>
 
         {/* Trust points grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-14">
           {trustPoints.map((point, i) => {
-            const Icon = point.icon;
+            const Icon = iconMap[point.iconKey];
             return (
               <motion.div
                 key={point.title}

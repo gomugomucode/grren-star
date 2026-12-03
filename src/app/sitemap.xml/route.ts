@@ -15,7 +15,8 @@ export function GET() {
   const baseUrl = siteConfig.siteUrl.replace(/\/$/, "");
   const urlEntries = routes
     .map(
-      (route) => `  <url>\n    <loc>${baseUrl}${route}</loc>\n    <changefreq>weekly</changefreq>\n    <priority>${route === "/" ? "1.0" : "0.7"}</priority>\n  </url>`
+      (route) =>
+        `  <url>\n    <loc>${baseUrl}${route}</loc>\n    <changefreq>weekly</changefreq>\n    <priority>${route === "/" ? "1.0" : "0.7"}</priority>\n  </url>`,
     )
     .join("\n");
 

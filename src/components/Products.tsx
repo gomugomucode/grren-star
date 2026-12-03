@@ -3,7 +3,8 @@
 import Image from "next/image";
 import Link from "next/link";
 import { products } from "@/lib/products";
-import { motion, Variants } from "framer-motion";
+import { productsSectionContent } from "@/lib/home-content";
+import { motion } from "framer-motion";
 import { ArrowRight } from "lucide-react";
 import { useRef } from "react";
 import gsap from "gsap";
@@ -31,19 +32,6 @@ export default function Products({ limit }: { limit?: number }) {
     });
   }, { scope: sectionRef });
 
-  const container: Variants = {
-    hidden: { opacity: 0 },
-    show: {
-      opacity: 1,
-      transition: { staggerChildren: 0.1 }
-    }
-  };
-
-  const itemVariant: Variants = {
-    hidden: { opacity: 0, y: 60 },
-    show: { opacity: 1, y: 0, transition: { duration: 0.8, ease: "easeOut" } }
-  };
-
   const displayedProducts = limit ? products.slice(0, limit) : products;
 
   return (
@@ -60,13 +48,13 @@ export default function Products({ limit }: { limit?: number }) {
         >
           <div className="inline-flex items-center gap-2 mb-4">
             <span className="h-px w-8 bg-green-600 block" />
-            <p className="text-xs font-bold text-green-700 tracking-[0.2em] uppercase">Our Products</p>
+            <p className="text-xs font-bold text-green-700 tracking-[0.2em] uppercase">{productsSectionContent.eyebrow}</p>
           </div>
           <h2 className="text-4xl sm:text-5xl font-bold tracking-tight text-slate-900 leading-[1.1]">
-            Automation <span className="text-slate-400 font-light">made practical.</span>
+            {productsSectionContent.headingLine1} <span className="text-slate-400 font-light">{productsSectionContent.headingHighlight}</span>
           </h2>
           <p className="text-lg text-slate-500 mt-6 font-light max-w-xl">
-            Choose a product to discover how our high-performance systems integrate seamlessly into your environment.
+            {productsSectionContent.description}
           </p>
         </motion.div>
 

@@ -5,6 +5,7 @@ A Next.js website for **Greenstar Suppliers** — entrance and home automation p
 ## Features
 
 - **Interactive Animated Site Diagram** on the homepage (`Automation for every entry point`) featuring a 12-point SMIL-animated isometric compound, area filter chips, hover/focus tooltips, click-to-zoom inspection cards with `Esc` / background reset, and Pause/Play motion toggle
+- **Website Support Chatbot** (`ChatWidget` + `/api/chat`) powered by MiniSearch retrieval across products, services, company info, homepage FAQs, and About content, with an optional Gemini (`@google/genai`) grounded summarization layer, daily per-IP/global caps (Upstash Redis or in-memory fallback), and Call / WhatsApp fallback
 - **Hero Showcase** for entrance, gate, boom barrier, and garage automation systems
 - **Product Catalogue & Detail Pages** (`/products` and `/products/[slug]`) covering 12 automation & safety systems with per-product **Call** and **WhatsApp** order buttons
 - **Service Pages** (`/services` and `/services/[slug]`) for local expertise across Nepal
@@ -48,7 +49,25 @@ NEXT_PUBLIC_EMAIL=gstarsuppliers2072@gmail.com
 | `NEXT_PUBLIC_WHATSAPP` | WhatsApp number digits only, with country code (no `+`) |
 | `NEXT_PUBLIC_EMAIL` | Contact email shown on site |
 
-### 3. Run the development server
+### 3. Optional: AI Chatbot (`GEMINI_API_KEY` & Upstash Redis)
+
+The website chatbot works out-of-the-box with MiniSearch keyword retrieval. To enable grounded AI summarization on top of retrieved site content, copy `.env.example` into `.env.local` and configure:
+
+```env
+GEMINI_API_KEY=your_google_ai_studio_api_key
+LLM_MODEL=gemini-3.5-flash-lite
+IP_HASH_SALT=a-random-secret-salt
+
+# Optional (recommended for serverless production daily limits)
+UPSTASH_REDIS_REST_URL=
+UPSTASH_REDIS_REST_TOKEN=
+```
+
+- `GEMINI_API_KEY` is server-only (never `NEXT_PUBLIC_`). If unset, `/api/chat` returns keyword retrieval answers directly.
+- Daily AI quotas (`3` AI answers/IP/day and `100` global AI answers/day) use Upstash Redis (`INCR` + `EXPIREAT`) when configured, or fall back to in-memory counters; once a quota is reached, visitors still receive keyword retrieval answers (`aiLimited: true`).
+- Visitor IPs are SHA-256 hashed with `IP_HASH_SALT` and never stored or logged in raw form.
+
+### 4. Run the development server
 
 ```bash
 npm run dev
@@ -56,11 +75,12 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000).
 
-### 4. Typecheck, lint, and production build
+### 5. Typecheck, lint, test, and production build
 
 ```bash
 npx tsc --noEmit
 npm run lint
+npm test
 npm run build
 npm start
 ```
@@ -77,6 +97,7 @@ src/
 │   ├── contact/page.tsx          # Contact & RFQ page
 │   ├── products/                 # Product catalogue & /products/[slug] pages
 │   ├── services/                 # Services overview & /services/[slug] pages
+│   ├── api/chat/route.ts         # Chatbot retrieval + optional Gemini route
 │   ├── api/leads/route.ts        # Lead enquiry API
 │   ├── api/rfq/route.ts          # Request for quote API
 │   ├── robots.txt/route.ts       # Dynamic robots.txt
@@ -86,6 +107,7 @@ src/
 │   │   ├── ProductDiagram.tsx        # Interactive 12-pin zoomable site diagram
 │   │   ├── ProductDiagram.module.css # Scoped pin, tooltip & responsive card styles
 │   │   └── scene-markup.ts           # Isometric animated SVG scene markup
+│   ├── ChatWidget.tsx            # Bottom-right support chatbot widget
 │   ├── Navbar.tsx
 │   ├── Hero.tsx
 │   ├── Products.tsx
@@ -96,6 +118,12 @@ src/
 ├── data/
 │   └── hotspots.ts               # Typed hotspot coordinates, zones & product slugs
 └── lib/
+    ├── chatbot/
+    │   ├── knowledge.ts          # Knowledge base builder (company, pages, products, services)
+    │   ├── limits.ts             # Hashed-IP burst & daily AI quota (Upstash / in-memory)
+    │   └── llm.ts                # Gemini @google/genai grounded answer adapter
+    ├── about.ts                  # Shared About & Trust page content
+    ├── home-content.ts           # Shared Homepage hero, featured & FAQ content
     ├── products.ts               # Product catalogue data
     ├── services.ts               # Service pages data
     ├── site-config.ts            # Brand name, phone, WhatsApp, Nepal details

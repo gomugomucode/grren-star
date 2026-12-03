@@ -21,6 +21,7 @@ type ChatMessage =
       id: string;
       role: "bot";
       text: string;
+      ai?: boolean;
       sources?: ChatSource[];
       fallback?: {
         phone: string;
@@ -33,6 +34,8 @@ type ChatApiSuccess =
       found: true;
       answer: string;
       sources: ChatSource[];
+      ai?: boolean;
+      aiLimited?: boolean;
     }
   | {
       found: false;
@@ -138,6 +141,7 @@ export default function ChatWidget() {
             id: `bot-${Date.now()}`,
             role: "bot",
             text: data.answer,
+            ai: Boolean(data.ai),
             sources: data.sources,
           },
         ]);
@@ -223,6 +227,12 @@ export default function ChatWidget() {
                   <div key={msg.id} className="flex justify-start">
                     <div className="max-w-[90%] rounded-2xl rounded-bl-sm border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 shadow-xs leading-relaxed space-y-2.5">
                       <p>{msg.text}</p>
+
+                      {msg.ai && (
+                        <p className="text-[11px] text-slate-500">
+                          Generated from our website content. Please confirm details with us.
+                        </p>
+                      )}
 
                       {msg.sources && msg.sources.length > 0 && (
                         <ul className="space-y-1 pt-1 border-t border-slate-100">

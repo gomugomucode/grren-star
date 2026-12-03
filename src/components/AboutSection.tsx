@@ -1,16 +1,19 @@
 "use client";
 
 
-import { siteConfig } from "@/lib/site-config";
+import { aboutSectionContent } from "@/lib/about";
 import { motion } from "framer-motion";
 
 export default function AboutSection() {
-  const points = [
-    "Help choosing the right system",
-    "Support before and after purchase",
-    "Solutions for new and existing sites",
-    "Delivery throughout Nepal",
-  ];
+  const {
+    eyebrow,
+    headingLine1,
+    headingLine2,
+    summaryPrefix,
+    summaryCity,
+    summaryBody,
+    points,
+  } = aboutSectionContent;
 
   return (
     <section id="about" className="py-24 lg:py-32 bg-[#fafafa] relative overflow-hidden">
@@ -26,11 +29,11 @@ export default function AboutSection() {
           >
             <div className="inline-flex items-center gap-2 mb-4">
               <span className="h-px w-8 bg-green-600 block" />
-              <p className="text-xs font-bold text-green-700 tracking-[0.2em] uppercase">The Greenstar Edge</p>
+              <p className="text-xs font-bold text-green-700 tracking-[0.2em] uppercase">{eyebrow}</p>
             </div>
             <h2 className="text-4xl sm:text-5xl font-bold tracking-tight text-slate-900 leading-[1.1]">
-              Straightforward advice. <br className="hidden lg:block" />
-              <span className="text-slate-400 font-light">Dependable products.</span>
+              {headingLine1} <br className="hidden lg:block" />
+              <span className="text-slate-400 font-light">{headingLine2}</span>
             </h2>
           </motion.div>
           
@@ -41,8 +44,7 @@ export default function AboutSection() {
             transition={{ duration: 0.8, delay: 0.2, ease: "easeOut" }}
           >
             <p className="text-lg sm:text-xl text-slate-600 leading-relaxed font-light mb-10 border-l-2 border-green-200 pl-6">
-              Based in <strong className="font-semibold text-slate-900">{siteConfig.address.city}</strong>, we supply entrance and home automation for residential,
-              commercial, and industrial projects across Nepal. Our focus is on precision, durability, and a seamless client experience from inquiry to installation.
+              {summaryPrefix} <strong className="font-semibold text-slate-900">{summaryCity}</strong>{summaryBody}
             </p>
             
             <div className="grid sm:grid-cols-2 gap-y-6 gap-x-8">
