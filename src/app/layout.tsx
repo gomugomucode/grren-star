@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 import { siteConfig } from "@/lib/site-config";
 import SmoothScroll from "@/components/SmoothScroll";
+import ChatWidget from "@/components/ChatWidget";
 
 
 export const metadata: Metadata = {
@@ -65,6 +66,7 @@ export default function RootLayout({
       <body className="min-h-full flex flex-col bg-white text-slate-800 font-sans">
         <SmoothScroll>
           {children}
+          <ChatWidget />
         </SmoothScroll>
       </body>
     </html>

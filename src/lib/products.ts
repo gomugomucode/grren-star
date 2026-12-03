@@ -1,3 +1,8 @@
+export type ProductFaq = {
+  question: string;
+  answer: string;
+};
+
 export type Product = {
   slug: string;
   image: string;
@@ -6,6 +11,8 @@ export type Product = {
   details: string;
   howToUse: string[];
   whyUse: string[];
+  installation?: string[];
+  faq?: ProductFaq[];
 };
 
 export const products: Product[] = [
