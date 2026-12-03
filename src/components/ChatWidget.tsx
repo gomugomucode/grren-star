@@ -50,6 +50,19 @@ const INITIAL_BOT_MESSAGE: ChatMessage = {
   text: "Ask me about our products, how to use them, or how to install them.",
 };
 
+let messageSeq = 0;
+function nextMessageId(prefix: string): string {
+  messageSeq += 1;
+  return `${prefix}-${messageSeq}`;
+}
+
+const QUICK_QUESTIONS = [
+  "What products can I see?",
+  "Who are you?",
+  "Where are you located?",
+  "How to order?",
+];
+
 export default function ChatWidget() {
   const shouldReduceMotion = useReducedMotion();
   const [isOpen, setIsOpen] = useState(false);
@@ -92,13 +105,12 @@ export default function ChatWidget() {
     }
   }, [isOpen, messages, isLoading, shouldReduceMotion]);
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const trimmed = input.trim();
+  async function sendQuestion(rawQuestion: string) {
+    const trimmed = rawQuestion.trim();
     if (!trimmed || isLoading) return;
 
     const userMsg: ChatMessage = {
-      id: `user-${Date.now()}`,
+      id: nextMessageId("user"),
       role: "user",
       text: trimmed,
     };
@@ -123,7 +135,7 @@ export default function ChatWidget() {
         setMessages((prev) => [
           ...prev,
           {
-            id: `bot-err-${Date.now()}`,
+            id: nextMessageId("bot-err"),
             role: "bot",
             text: errorText,
             fallback: { phone: siteConfig.phoneDisplay },
@@ -138,7 +150,7 @@ export default function ChatWidget() {
         setMessages((prev) => [
           ...prev,
           {
-            id: `bot-${Date.now()}`,
+            id: nextMessageId("bot"),
             role: "bot",
             text: data.answer,
             ai: Boolean(data.ai),
@@ -149,7 +161,7 @@ export default function ChatWidget() {
         setMessages((prev) => [
           ...prev,
           {
-            id: `bot-${Date.now()}`,
+            id: nextMessageId("bot"),
             role: "bot",
             text: data.message,
             fallback: {
@@ -163,7 +175,7 @@ export default function ChatWidget() {
       setMessages((prev) => [
         ...prev,
         {
-          id: `bot-net-${Date.now()}`,
+          id: nextMessageId("bot-net"),
           role: "bot",
           text: `Sorry, there was a connection problem. Please call us at ${siteConfig.phoneDisplay} for immediate assistance.`,
           fallback: { phone: siteConfig.phoneDisplay },
@@ -172,6 +184,11 @@ export default function ChatWidget() {
     } finally {
       setIsLoading(false);
     }
+  }
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void sendQuestion(input);
   }
 
   return (
@@ -279,6 +296,21 @@ export default function ChatWidget() {
                   </div>
                 );
               })}
+
+              {messages.length === 1 && !isLoading && (
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {QUICK_QUESTIONS.map((q) => (
+                    <button
+                      key={q}
+                      type="button"
+                      onClick={() => void sendQuestion(q)}
+                      className="rounded-full border border-green-200 bg-white px-3 py-1.5 text-xs font-medium text-green-800 hover:bg-green-50 transition-colors"
+                    >
+                      {q}
+                    </button>
+                  ))}
+                </div>
+              )}
 
               {isLoading && (
                 <div className="flex justify-start">

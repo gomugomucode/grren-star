@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import MiniSearch from "minisearch";
 import { knowledgeBase, type KnowledgeDocument } from "@/lib/chatbot/knowledge";
 import { generateAnswer } from "@/lib/chatbot/llm";
+import { matchPresetResponse } from "@/lib/chatbot/presets";
 import {
   consumeAiQuota,
   getClientIp,
@@ -120,6 +121,15 @@ export async function POST(request: Request) {
       { error: "Query 'q' must be between 1 and 300 characters." },
       { status: 400 }
     );
+  }
+
+  const preset = matchPresetResponse(query);
+  if (preset) {
+    return NextResponse.json({
+      found: true,
+      answer: preset.answer,
+      sources: preset.sources,
+    });
   }
 
   const hits = searchIndex

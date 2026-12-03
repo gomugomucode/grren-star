@@ -133,4 +133,38 @@ describe("ChatWidget", () => {
       ).toBeInTheDocument();
     });
   });
+
+  it("sends a quick starter question when clicked", async () => {
+    const fetchMock = jest.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        found: true,
+        answer: "We supply 12 automation systems.",
+        sources: [{ title: "Browse All Products", url: "/products" }],
+      }),
+    } as Response);
+    global.fetch = fetchMock;
+
+    render(<ChatWidget />);
+    fireEvent.click(screen.getByRole("button", { name: "Open support chat" }));
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "What products can I see?" })
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByText("We supply 12 automation systems.")
+      ).toBeInTheDocument();
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/chat",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ q: "What products can I see?" }),
+      })
+    );
+  });
 });

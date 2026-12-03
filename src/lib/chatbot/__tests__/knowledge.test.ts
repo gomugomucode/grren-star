@@ -360,4 +360,36 @@ describe("POST /api/chat", () => {
     const blocked = await POST(makeChatRequest({ q: "boom barrier" }, ip));
     expect(blocked.status).toBe(429);
   });
+
+  it("answers greetings, bot intro, product overview, location, and order FAQs without calling LLM", async () => {
+    process.env.GEMINI_API_KEY = "test-gemini-key";
+
+    const cases = [
+      { q: "hi", expectUrl: "/products" },
+      { q: "who are you?", expectUrl: "/about" },
+      { q: "what product i can see", expectUrl: "/products" },
+      { q: "where are you located?", expectUrl: "/contact" },
+      { q: "how to order?", expectUrl: "/contact" },
+    ];
+
+    for (const [index, testCase] of cases.entries()) {
+      const res = await POST(
+        makeChatRequest({ q: testCase.q }, `198.51.100.${120 + index}`)
+      );
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as {
+        found: boolean;
+        answer: string;
+        ai?: boolean;
+        sources: { title: string; url: string }[];
+      };
+
+      expect(body.found).toBe(true);
+      expect(body.ai).toBeUndefined();
+      expect(body.answer.length).toBeGreaterThan(0);
+      expect(body.sources.some((s) => s.url === testCase.expectUrl)).toBe(true);
+    }
+
+    expect(mockGenerateAnswer).not.toHaveBeenCalled();
+  });
 });

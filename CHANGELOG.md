@@ -13,6 +13,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `.env.example` template with placeholder keys for contact overrides (`NEXT_PUBLIC_*`), Gemini chatbot (`GEMINI_API_KEY`, `LLM_MODEL`), Upstash Redis quota configuration (`UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`), `IP_HASH_SALT`, PostgreSQL (`DATABASE_URL`), and SMTP email settings (`SMTP_*`, `ADMIN_EMAIL`), with `!.env.example` allowed in `.gitignore`.
 - Automated test coverage in `src/lib/chatbot/__tests__/llm.test.ts`, expanded `src/lib/chatbot/__tests__/knowledge.test.ts`, and `src/components/__tests__/ChatWidget.test.tsx`.
 - Chatbot environment variable and fallback behavior documentation in `README.md`.
+- Pre-formed instant chatbot responses (`matchPresetResponse` in `src/lib/chatbot/presets.ts`) for greetings, bot intro, product/service overviews, location/hours, and ordering FAQs without requiring `GEMINI_API_KEY` or consuming daily AI quota, plus clickable quick-starter question pills in `src/components/ChatWidget.tsx`.
 - This `CHANGELOG.md` file.
 
 ### Changed
