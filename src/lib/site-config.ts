@@ -9,7 +9,7 @@ export const siteConfig = {
   /** Digits only, with country code — used for wa.me links */
   whatsapp: process.env.NEXT_PUBLIC_WHATSAPP?.replace(/\D/g, "") || "9779840913391",
   email: process.env.NEXT_PUBLIC_EMAIL || "gstarsuppliers2072@gmail.com",
-  siteUrl: "https://geenstarsuppliers.com.np",
+  siteUrl: "https://greenstarsuppliers.com.np",
   logo: "/top_logo.jpeg",
   address: {
     city: "Butwal",
