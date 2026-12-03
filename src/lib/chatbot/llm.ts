@@ -1,6 +1,6 @@
 import { GoogleGenAI } from "@google/genai";
 
-export const DEFAULT_LLM_MODEL = "gemini-3.5-flash-lite";
+export const DEFAULT_LLM_MODEL = "gemini-4-hydrogen";
 const LLM_TIMEOUT_MS = 8_000;
 
 export type LlmContextItem = {
