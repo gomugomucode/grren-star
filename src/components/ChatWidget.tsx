@@ -47,7 +47,7 @@ type ChatApiSuccess =
 const INITIAL_BOT_MESSAGE: ChatMessage = {
   id: "welcome",
   role: "bot",
-  text: "Ask me about our products, how to use them, or how to install them.",
+  text: `Hello! Welcome to ${siteConfig.name}. Ask me about our products, how to use them, or how to install them.`,
 };
 
 let messageSeq = 0;
@@ -58,9 +58,10 @@ function nextMessageId(prefix: string): string {
 
 const QUICK_QUESTIONS = [
   "What products can I see?",
-  "Who are you?",
+  "What services do you offer?",
   "Where are you located?",
   "How to order?",
+  "Who are you?",
 ];
 
 export default function ChatWidget() {
@@ -191,6 +192,20 @@ export default function ChatWidget() {
     void sendQuestion(input);
   }
 
+  const askedQuestions = new Set(
+    messages
+      .filter((msg) => msg.role === "user")
+      .map((msg) => msg.text.toLowerCase())
+  );
+  const remainingQuestions = QUICK_QUESTIONS.filter(
+    (q) => !askedQuestions.has(q.toLowerCase())
+  );
+  const suggestedQuestions = (
+    remainingQuestions.length > 0 ? remainingQuestions : QUICK_QUESTIONS
+  ).slice(0, 4);
+  const showQuickQuestions =
+    !isLoading && messages[messages.length - 1]?.role === "bot";
+
   return (
     <>
       <AnimatePresence>
@@ -297,18 +312,23 @@ export default function ChatWidget() {
                 );
               })}
 
-              {messages.length === 1 && !isLoading && (
-                <div className="flex flex-wrap gap-1.5 pt-1">
-                  {QUICK_QUESTIONS.map((q) => (
-                    <button
-                      key={q}
-                      type="button"
-                      onClick={() => void sendQuestion(q)}
-                      className="rounded-full border border-green-200 bg-white px-3 py-1.5 text-xs font-medium text-green-800 hover:bg-green-50 transition-colors"
-                    >
-                      {q}
-                    </button>
-                  ))}
+              {showQuickQuestions && (
+                <div className="space-y-1.5 pt-1">
+                  <p className="text-[11px] font-medium text-slate-500">
+                    Quick questions:
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {suggestedQuestions.map((q) => (
+                      <button
+                        key={q}
+                        type="button"
+                        onClick={() => void sendQuestion(q)}
+                        className="rounded-full border border-green-200 bg-white px-3 py-1.5 text-xs font-medium text-green-800 hover:bg-green-50 transition-colors"
+                      >
+                        {q}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               )}
 

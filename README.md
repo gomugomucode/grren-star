@@ -55,7 +55,7 @@ The website chatbot works out-of-the-box with MiniSearch keyword retrieval. To e
 
 ```env
 GEMINI_API_KEY=your_google_ai_studio_api_key
-LLM_MODEL=gemini-4-hydrogen
+LLM_MODEL=gemini-3.5-flash-lite
 IP_HASH_SALT=a-random-secret-salt
 
 # Optional (recommended for serverless production daily limits)

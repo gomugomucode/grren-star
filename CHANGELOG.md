@@ -13,7 +13,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `.env.example` template with placeholder keys for contact overrides (`NEXT_PUBLIC_*`), Gemini chatbot (`GEMINI_API_KEY`, `LLM_MODEL`), Upstash Redis quota configuration (`UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`), `IP_HASH_SALT`, PostgreSQL (`DATABASE_URL`), and SMTP email settings (`SMTP_*`, `ADMIN_EMAIL`), with `!.env.example` allowed in `.gitignore`.
 - Automated test coverage in `src/lib/chatbot/__tests__/llm.test.ts`, expanded `src/lib/chatbot/__tests__/knowledge.test.ts`, and `src/components/__tests__/ChatWidget.test.tsx`.
 - Chatbot environment variable and fallback behavior documentation in `README.md`.
-- Pre-formed instant chatbot responses (`matchPresetResponse` in `src/lib/chatbot/presets.ts`) for greetings, bot intro, product/service overviews, location/hours, and ordering FAQs without requiring `GEMINI_API_KEY` or consuming daily AI quota, plus clickable quick-starter question pills in `src/components/ChatWidget.tsx`.
+- Pre-formed instant chatbot responses (`matchPresetResponse` in `src/lib/chatbot/presets.ts`) for greetings, bot intro, product/service overviews, location/hours, and ordering FAQs without requiring `GEMINI_API_KEY` or consuming daily AI quota, plus a welcome greeting and persistent business-style follow-up quick-question buttons in `src/components/ChatWidget.tsx`.
 - This `CHANGELOG.md` file.
 
 ### Changed
@@ -21,7 +21,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Updated `src/app/api/chat/route.ts` to combine MiniSearch retrieval (`MIN_SCORE = 3`) with optional Gemini summarization, daily quota checks (`aiLimited`), short keyword fallback answers (`MAX_ANSWER_LENGTH = 260`), and `siteConfig`-driven Call/WhatsApp not-found responses.
 - Updated `src/components/ChatWidget.tsx` to render `"Generated from our website content. Please confirm details with us."` under AI-generated answers, enable smooth scrolling inside the chat message pane alongside Lenis (`data-lenis-prevent`, `min-h-0`, `overscroll-contain`), and position the launcher on the bottom-right below the WhatsApp button.
 - Tightened the system prompt in `src/lib/chatbot/llm.ts` so AI replies stay concise (1–2 short sentences, up to 50 words).
-- Switched default Gemini model from `gemini-3.5-flash-lite` to `gemini-4-hydrogen` in `src/lib/chatbot/llm.ts`, `.env.example`, and `README.md`.
 - Refactored `src/app/about/page.tsx`, `src/components/AboutSection.tsx`, `src/components/TrustSection.tsx`, `src/app/page.tsx`, `src/components/Hero.tsx`, and `src/components/Products.tsx` to import shared copy from `src/lib/about.ts` and `src/lib/home-content.ts`.
 
 ## [2026-12-03]

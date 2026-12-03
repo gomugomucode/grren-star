@@ -35,7 +35,7 @@ describe("ChatWidget", () => {
     expect(dialog).toBeInTheDocument();
     expect(
       screen.getByText(
-        "Ask me about our products, how to use them, or how to install them."
+        `Hello! Welcome to ${siteConfig.name}. Ask me about our products, how to use them, or how to install them.`
       )
     ).toBeInTheDocument();
 
@@ -166,5 +166,12 @@ describe("ChatWidget", () => {
         body: JSON.stringify({ q: "What products can I see?" }),
       })
     );
+
+    expect(
+      screen.getByRole("button", { name: "How to order?" })
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "What products can I see?" })
+    ).not.toBeInTheDocument();
   });
 });
