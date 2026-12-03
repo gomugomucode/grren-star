@@ -10,7 +10,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Grounded Gemini LLM summarization adapter (`generateAnswer`) in `src/lib/chatbot/llm.ts` using `@google/genai` (`DEFAULT_LLM_MODEL = "gemini-3.5-flash-lite"`, configurable via `GEMINI_API_KEY` and `LLM_MODEL`), with strict JSON parsing, 8s timeout, prompt-injection hardening, and phone/URL output filtering.
 - Daily AI quota and per-minute burst rate limiting in `src/lib/chatbot/limits.ts` (`AI_PER_IP_PER_DAY = 3`, `AI_GLOBAL_PER_DAY = 100` in `src/app/api/chat/route.ts`) keyed by salted SHA-256 IP hashes, supporting `@upstash/redis` (`UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`) with an in-memory fallback.
 - Shared website content modules `src/lib/about.ts` and `src/lib/home-content.ts` used by both site UI pages/components and `src/lib/chatbot/knowledge.ts` as a single source of truth.
-- `.env.example` template for contact overrides, Gemini chatbot settings, Upstash Redis quota configuration, and `IP_HASH_SALT` (with `!.env.example` exception added to `.gitignore`).
+- `.env.example` template with placeholder keys for contact overrides (`NEXT_PUBLIC_*`), Gemini chatbot (`GEMINI_API_KEY`, `LLM_MODEL`), Upstash Redis quota configuration (`UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`), `IP_HASH_SALT`, PostgreSQL (`DATABASE_URL`), and SMTP email settings (`SMTP_*`, `ADMIN_EMAIL`), with `!.env.example` allowed in `.gitignore`.
 - Automated test coverage in `src/lib/chatbot/__tests__/llm.test.ts`, expanded `src/lib/chatbot/__tests__/knowledge.test.ts`, and `src/components/__tests__/ChatWidget.test.tsx`.
 - Chatbot environment variable and fallback behavior documentation in `README.md`.
 - This `CHANGELOG.md` file.
