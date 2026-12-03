@@ -1,0 +1,34 @@
+# Changelog
+
+All notable changes to the Greenstar Suppliers web application are documented in this file.
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## [2026-12-04]
+
+### Added
+- Grounded Gemini LLM summarization adapter (`generateAnswer`) in `src/lib/chatbot/llm.ts` using `@google/genai` (`DEFAULT_LLM_MODEL = "gemini-3.5-flash-lite"`, configurable via `GEMINI_API_KEY` and `LLM_MODEL`), with strict JSON parsing, 8s timeout, prompt-injection hardening, and phone/URL output filtering.
+- Daily AI quota and per-minute burst rate limiting in `src/lib/chatbot/limits.ts` (`AI_PER_IP_PER_DAY = 3`, `AI_GLOBAL_PER_DAY = 100` in `src/app/api/chat/route.ts`) keyed by salted SHA-256 IP hashes, supporting `@upstash/redis` (`UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`) with an in-memory fallback.
+- Shared website content modules `src/lib/about.ts` and `src/lib/home-content.ts` used by both site UI pages/components and `src/lib/chatbot/knowledge.ts` as a single source of truth.
+- `.env.example` template for contact overrides, Gemini chatbot settings, Upstash Redis quota configuration, and `IP_HASH_SALT` (with `!.env.example` exception added to `.gitignore`).
+- Automated test coverage in `src/lib/chatbot/__tests__/llm.test.ts`, expanded `src/lib/chatbot/__tests__/knowledge.test.ts`, and `src/components/__tests__/ChatWidget.test.tsx`.
+- Chatbot environment variable and fallback behavior documentation in `README.md`.
+- This `CHANGELOG.md` file.
+
+### Changed
+- Expanded `src/lib/chatbot/knowledge.ts` with `buildCompanyInfoDocument` (from `siteConfig`), `buildAboutDocument`, and `buildHomeDocument` in addition to flattened product and service documents.
+- Updated `src/app/api/chat/route.ts` to combine MiniSearch retrieval (`MIN_SCORE = 3`) with optional Gemini summarization, daily quota checks (`aiLimited`), short keyword fallback answers (`MAX_ANSWER_LENGTH = 260`), and `siteConfig`-driven Call/WhatsApp not-found responses.
+- Updated `src/components/ChatWidget.tsx` to render `"Generated from our website content. Please confirm details with us."` under AI-generated answers, enable smooth scrolling inside the chat message pane alongside Lenis (`data-lenis-prevent`, `min-h-0`, `overscroll-contain`), and position the launcher on the bottom-right below the WhatsApp button.
+- Tightened the system prompt in `src/lib/chatbot/llm.ts` so AI replies stay concise (1–2 short sentences, up to 50 words).
+- Refactored `src/app/about/page.tsx`, `src/components/AboutSection.tsx`, `src/components/TrustSection.tsx`, `src/app/page.tsx`, `src/components/Hero.tsx`, and `src/components/Products.tsx` to import shared copy from `src/lib/about.ts` and `src/lib/home-content.ts`.
+
+## [2026-12-03]
+
+### Added
+- Website support chatbot (`src/components/ChatWidget.tsx`, `src/app/api/chat/route.ts`, `src/lib/chatbot/knowledge.ts`) using `minisearch` over repo product and service data with Call/WhatsApp fallback, registered in `src/app/layout.tsx`, with unit and component tests.
+- Centralized company contact and URL configuration in `src/lib/site-config.ts` (`siteConfig`, `getTelLink`, `getWhatsAppLink`).
+
+## [2026-12-01]
+
+### Added
+- Initialized the Greenstar Suppliers Next.js web application, interactive product diagram, product and service detail pages, `README.md`, and `LICENSE`.
