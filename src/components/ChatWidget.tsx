@@ -126,10 +126,12 @@ function getFollowUpQuestions(messages: ChatMessage[]): string[] {
   return unique;
 }
 
-let messageSeq = 0;
-function nextMessageId(prefix: string): string {
-  messageSeq += 1;
-  return `${prefix}-${messageSeq}`;
+function createUniqueMessageId(prev: ChatMessage[], prefix: string): string {
+  let seq = prev.length;
+  while (prev.some((msg) => msg.id === `${prefix}-${seq}`)) {
+    seq += 1;
+  }
+  return `${prefix}-${seq}`;
 }
 
 function BotAvatar() {
@@ -220,13 +222,14 @@ export default function ChatWidget() {
     const trimmed = rawQuestion.trim();
     if (!trimmed || isLoading) return;
 
-    const userMsg: ChatMessage = {
-      id: nextMessageId("user"),
-      role: "user",
-      text: trimmed,
-    };
-
-    setMessages((prev) => [...prev, userMsg]);
+    setMessages((prev) => [
+      ...prev,
+      {
+        id: createUniqueMessageId(prev, "user"),
+        role: "user",
+        text: trimmed,
+      },
+    ]);
     setInput("");
     setIsLoading(true);
 
@@ -246,7 +249,7 @@ export default function ChatWidget() {
         setMessages((prev) => [
           ...prev,
           {
-            id: nextMessageId("bot-err"),
+            id: createUniqueMessageId(prev, "bot-err"),
             role: "bot",
             kind: "not-found",
             message: errorText,
@@ -262,7 +265,7 @@ export default function ChatWidget() {
         setMessages((prev) => [
           ...prev,
           {
-            id: nextMessageId("bot"),
+            id: createUniqueMessageId(prev, "bot"),
             role: "bot",
             kind: "answer",
             ai: Boolean(data.ai),
@@ -274,7 +277,7 @@ export default function ChatWidget() {
         setMessages((prev) => [
           ...prev,
           {
-            id: nextMessageId("bot"),
+            id: createUniqueMessageId(prev, "bot"),
             role: "bot",
             kind: "not-found",
             message: data.message,
@@ -286,7 +289,7 @@ export default function ChatWidget() {
       setMessages((prev) => [
         ...prev,
         {
-          id: nextMessageId("bot-net"),
+          id: createUniqueMessageId(prev, "bot-net"),
           role: "bot",
           kind: "not-found",
           message: `Sorry, there was a connection problem. Please call us at ${siteConfig.phoneDisplay} for immediate assistance.`,
