@@ -572,13 +572,9 @@ export default function ChatWidget() {
               aria-label="Direct contact"
               className="flex items-center justify-between gap-2 border-t border-slate-200 bg-slate-50 px-3 py-2 shrink-0"
             >
-              <a
-                href={getTelLink()}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-green-800 hover:text-green-950 rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-700 shrink-0"
-              >
-                <Phone className="h-3.5 w-3.5 shrink-0" />
-                <span>{siteConfig.phoneDisplay}</span>
-              </a>
+              <span className="text-xs font-medium text-slate-600">
+                Contact our team
+              </span>
               <div className="flex items-center gap-1.5 shrink-0">
                 <a
                   href={getTelLink()}

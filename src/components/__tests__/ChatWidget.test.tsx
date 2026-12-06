@@ -29,13 +29,9 @@ describe("ChatWidget", () => {
 
   function expectPersistentContactBarPresent() {
     const contactBar = screen.getByRole("region", { name: "Direct contact" });
-    const phoneLink = within(contactBar).getByRole("link", {
-      name: siteConfig.phoneDisplay,
-    });
-    expect(phoneLink).toHaveAttribute(
-      "href",
-      `tel:${siteConfig.phone.replace(/\s/g, "")}`
-    );
+    expect(
+      within(contactBar).queryByText(siteConfig.phoneDisplay)
+    ).not.toBeInTheDocument();
 
     const callBarLink = within(contactBar).getByRole("link", {
       name: "Call",
