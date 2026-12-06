@@ -146,7 +146,6 @@ export function buildCompanyInfoDocument(): KnowledgeDocument {
       items: [
         `Location and address: ${siteConfig.address.full}, ${siteConfig.address.region}, ${siteConfig.address.country}.`,
         `Service coverage: ${siteConfig.coverage}.`,
-        `Business hours: ${siteConfig.businessHours}.`,
         `Email: ${siteConfig.email}.`,
         `Phone: ${siteConfig.phoneDisplay}.`,
       ],

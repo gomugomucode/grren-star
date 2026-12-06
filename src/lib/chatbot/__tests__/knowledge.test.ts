@@ -50,7 +50,7 @@ describe("chatbot knowledge builder", () => {
     expect(companyDoc?.sections[0]?.heading).toBe("Company Details");
     expect(companyDoc?.text).toContain(siteConfig.name);
     expect(companyDoc?.text).toContain(siteConfig.address.full);
-    expect(companyDoc?.text).toContain(siteConfig.businessHours);
+    expect(companyDoc?.text).not.toContain(siteConfig.businessHours);
     expect(companyDoc?.text).toContain(siteConfig.email);
     expect(companyDoc?.text).toContain(siteConfig.phoneDisplay);
 

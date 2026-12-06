@@ -44,6 +44,9 @@ describe("ChatWidget", () => {
       "href",
       expect.stringContaining(`https://wa.me/${siteConfig.whatsapp}?text=`)
     );
+    expect(
+      within(contactBar).queryByText(siteConfig.businessHours)
+    ).not.toBeInTheDocument();
   }
 
   it("renders persistent contact bar, initial product chips, and disappears chips after first user message", async () => {

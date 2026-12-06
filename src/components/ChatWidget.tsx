@@ -576,9 +576,6 @@ export default function ChatWidget() {
                 <Phone className="h-3.5 w-3.5 shrink-0" />
                 <span>{siteConfig.phoneDisplay}</span>
               </a>
-              <span className="hidden sm:inline truncate text-[11px] text-slate-600">
-                {siteConfig.businessHours}
-              </span>
               <a
                 href={barWhatsappHref}
                 target="_blank"

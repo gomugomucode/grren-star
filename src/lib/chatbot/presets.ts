@@ -101,9 +101,9 @@ function isServiceOverview(normalized: string): boolean {
   );
 }
 
-function isLocationOrHours(normalized: string): boolean {
+function isLocationOrCoverage(normalized: string): boolean {
   return (
-    /\b(where are you|your location|location|address|butwal|business hours|opening hours|open hours|office hours|when are you open|working hours|delivery|deliver across nepal|contact details?|phone number|email address)\b/.test(
+    /\b(where are you|your location|location|address|butwal|delivery|deliver across nepal|contact details?|phone number|email address)\b/.test(
       normalized
     ) && !mentionsSpecificProduct(normalized)
   );
@@ -136,7 +136,7 @@ export function matchPresetResponse(query: string): PresetResponse | null {
             items: [
               "Product overview, usage, and installation guidance",
               "Entrance, gate, boom barrier, and smart home systems",
-              "Location, business hours, and ordering options",
+              "Location and ordering options",
             ],
           },
         ],
@@ -159,7 +159,7 @@ export function matchPresetResponse(query: string): PresetResponse | null {
             items: [
               "Details on gates, shutters, boom barriers, and smart home systems",
               "Usage steps and highlights from our catalog",
-              "Butwal showroom hours and ordering channels",
+              "Butwal location and ordering channels",
             ],
           },
         ],
@@ -220,17 +220,16 @@ export function matchPresetResponse(query: string): PresetResponse | null {
     };
   }
 
-  if (isLocationOrHours(normalized)) {
+  if (isLocationOrCoverage(normalized)) {
     return {
       answer: {
-        title: `${siteConfig.name} Location & Hours`,
+        title: `${siteConfig.name} Location & Coverage`,
         summary: `We are based in ${siteConfig.address.full} (${siteConfig.address.region}) and deliver across ${siteConfig.coverage}.`,
         sections: [
           {
             heading: "Business Info",
             items: [
               `Address: ${siteConfig.address.full}, ${siteConfig.address.region}`,
-              `Business Hours: ${siteConfig.businessHours}`,
               `Service Coverage: ${siteConfig.coverage}`,
             ],
           },
