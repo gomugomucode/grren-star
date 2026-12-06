@@ -37,6 +37,14 @@ describe("ChatWidget", () => {
       `tel:${siteConfig.phone.replace(/\s/g, "")}`
     );
 
+    const callBarLink = within(contactBar).getByRole("link", {
+      name: "Call",
+    });
+    expect(callBarLink).toHaveAttribute(
+      "href",
+      `tel:${siteConfig.phone.replace(/\s/g, "")}`
+    );
+
     const whatsappBarLink = within(contactBar).getByRole("link", {
       name: "WhatsApp",
     });
@@ -252,10 +260,14 @@ describe("ChatWidget", () => {
         `Need help or a quote? Call ${siteConfig.phoneDisplay} or WhatsApp us`
       )
     ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Call" })).toHaveAttribute(
-      "href",
-      `tel:${siteConfig.phone.replace(/\s/g, "")}`
-    );
+    const callLinks = screen.getAllByRole("link", { name: "Call" });
+    expect(callLinks.length).toBeGreaterThanOrEqual(2);
+    for (const link of callLinks) {
+      expect(link).toHaveAttribute(
+        "href",
+        `tel:${siteConfig.phone.replace(/\s/g, "")}`
+      );
+    }
     expectPersistentContactBarPresent();
 
     fireEvent.keyDown(window, { key: "Escape" });

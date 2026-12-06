@@ -576,15 +576,24 @@ export default function ChatWidget() {
                 <Phone className="h-3.5 w-3.5 shrink-0" />
                 <span>{siteConfig.phoneDisplay}</span>
               </a>
-              <a
-                href={barWhatsappHref}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 rounded-lg bg-[#15803d] hover:bg-[#14532d] px-2.5 py-1 text-xs font-semibold text-white transition-colors shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-700"
-              >
-                <MessageCircle className="h-3.5 w-3.5 shrink-0" />
-                <span>WhatsApp</span>
-              </a>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <a
+                  href={getTelLink()}
+                  className="inline-flex items-center gap-1 rounded-lg border border-green-700 bg-white hover:bg-green-50 px-2.5 py-1 text-xs font-semibold text-green-800 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-700"
+                >
+                  <Phone className="h-3.5 w-3.5 shrink-0" />
+                  <span>Call</span>
+                </a>
+                <a
+                  href={barWhatsappHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 rounded-lg bg-[#15803d] hover:bg-[#14532d] px-2.5 py-1 text-xs font-semibold text-white transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-700"
+                >
+                  <MessageCircle className="h-3.5 w-3.5 shrink-0" />
+                  <span>WhatsApp</span>
+                </a>
+              </div>
             </div>
 
             {/* Input */}
