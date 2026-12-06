@@ -4,7 +4,6 @@ import PageHeader from "@/components/PageHeader";
 import ServiceHighlights from "@/components/ServiceHighlights";
 import FaqSection from "@/components/FaqSection";
 import Footer from "@/components/Footer";
-import WhatsAppFloat from "@/components/WhatsAppFloat";
 import { siteConfig } from "@/lib/site-config";
 
 export const metadata: Metadata = {
@@ -83,7 +82,6 @@ export default function ServicesPage() {
       </main>
       
       <Footer />
-      <WhatsAppFloat />
     </div>
   );
 }

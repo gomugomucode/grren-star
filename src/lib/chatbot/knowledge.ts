@@ -12,140 +12,232 @@ import { products, type Product } from "@/lib/products";
 import { servicePages } from "@/lib/services";
 import { siteConfig } from "@/lib/site-config";
 
+export type KnowledgeSection = {
+  heading: string;
+  items: string[];
+};
+
 export type KnowledgeDocument = {
   id: string;
   title: string;
   url: string;
+  overview: string;
+  sections: KnowledgeSection[];
   text: string;
 };
 
-const NON_TEXT_KEYS = new Set([
-  "slug",
-  "image",
-  "icon",
-  "iconKey",
-  "href",
-  "url",
-  "title",
-]);
-
 function ensureSentenceEnding(segment: string): string {
-  const trimmed = segment.trim();
+  const trimmed = segment.replace(/\s+/g, " ").trim();
   if (!trimmed) return "";
   return /[.!?]$/.test(trimmed) ? trimmed : `${trimmed}.`;
 }
 
-function collectTextSegments(value: unknown): string[] {
-  if (typeof value === "string") {
-    const formatted = ensureSentenceEnding(value);
-    return formatted ? [formatted] : [];
-  }
-
-  if (Array.isArray(value)) {
-    return value.flatMap((item) => collectTextSegments(item));
-  }
-
-  if (value && typeof value === "object") {
-    const segments: string[] = [];
-    for (const [key, entry] of Object.entries(value)) {
-      if (NON_TEXT_KEYS.has(key)) continue;
-      if (typeof entry === "function") continue;
-      segments.push(...collectTextSegments(entry));
-    }
-    return segments;
-  }
-
-  return [];
+function cleanItems(items: readonly string[] | undefined): string[] {
+  if (!items) return [];
+  return items
+    .map((item) => item.replace(/\s+/g, " ").trim())
+    .filter((item) => item.length > 0);
 }
 
-function joinSegments(segments: string[]): string {
-  return segments.join(" ").replace(/\s+/g, " ").trim();
+function buildFlatText(overview: string, sections: KnowledgeSection[]): string {
+  const parts: string[] = [];
+  if (overview.trim()) {
+    parts.push(ensureSentenceEnding(overview));
+  }
+  for (const section of sections) {
+    if (section.items.length === 0) continue;
+    parts.push(`${section.heading}:`);
+    for (const item of section.items) {
+      parts.push(ensureSentenceEnding(item));
+    }
+  }
+  return parts.join(" ").replace(/\s+/g, " ").trim();
 }
 
 export function flattenProductDocument(product: Product): KnowledgeDocument {
-  const segments = collectTextSegments(product);
+  const overviewParts = [
+    ensureSentenceEnding(product.description),
+    ensureSentenceEnding(product.details),
+  ].filter(Boolean);
+  const overview = overviewParts.join(" ");
+
+  const sections: KnowledgeSection[] = [];
+
+  const howToUse = cleanItems(product.howToUse);
+  if (howToUse.length > 0) {
+    sections.push({ heading: "How to use", items: howToUse });
+  }
+
+  const whyUse = cleanItems(product.whyUse);
+  if (whyUse.length > 0) {
+    sections.push({ heading: "Why use it", items: whyUse });
+  }
+
+  const installation = cleanItems(product.installation);
+  if (installation.length > 0) {
+    sections.push({ heading: "Installation", items: installation });
+  }
+
+  if (product.faq && product.faq.length > 0) {
+    const faqItems = product.faq
+      .map(
+        (entry) =>
+          `${ensureSentenceEnding(entry.question)} ${ensureSentenceEnding(entry.answer)}`
+      )
+      .filter((item) => item.trim().length > 0);
+    if (faqItems.length > 0) {
+      sections.push({ heading: "FAQ", items: faqItems });
+    }
+  }
+
   return {
     id: `product:${product.slug}`,
     title: product.title,
     url: `/products/${product.slug}`,
-    text: joinSegments(segments),
+    overview,
+    sections,
+    text: buildFlatText(overview, sections),
   };
 }
 
 export function flattenServiceDocument(
   service: (typeof servicePages)[number]
 ): KnowledgeDocument {
-  const segments = collectTextSegments(service);
+  const overviewParts = [
+    ensureSentenceEnding(service.description),
+    ensureSentenceEnding(service.pageDescription),
+  ].filter(Boolean);
+  const overview = overviewParts.join(" ");
+
+  const sections: KnowledgeSection[] = [];
+
+  const highlights = cleanItems(service.highlights);
+  if (highlights.length > 0) {
+    sections.push({ heading: "Highlights", items: highlights });
+  }
+
+  if (service.faq && service.faq.length > 0) {
+    const faqItems = service.faq
+      .map(
+        (entry) =>
+          `${ensureSentenceEnding(entry.question)} ${ensureSentenceEnding(entry.answer)}`
+      )
+      .filter((item) => item.trim().length > 0);
+    if (faqItems.length > 0) {
+      sections.push({ heading: "FAQ", items: faqItems });
+    }
+  }
+
   return {
     id: `service:${service.slug}`,
     title: service.title,
     url: `/services/${service.slug}`,
-    text: joinSegments(segments),
+    overview,
+    sections,
+    text: buildFlatText(overview, sections),
   };
 }
 
 export function buildCompanyInfoDocument(): KnowledgeDocument {
-  const segments = [
-    `${siteConfig.name} (${siteConfig.tagline}).`,
-    siteConfig.description,
-    `Location and address: ${siteConfig.address.full}, ${siteConfig.address.region}, ${siteConfig.address.country}.`,
-    `Service coverage: ${siteConfig.coverage}.`,
-    `Business hours: ${siteConfig.businessHours}.`,
-    `Email: ${siteConfig.email}.`,
-    `Phone: ${siteConfig.phoneDisplay}.`,
-  ].map(ensureSentenceEnding);
+  const overview = `${ensureSentenceEnding(`${siteConfig.name} (${siteConfig.tagline})`)} ${ensureSentenceEnding(siteConfig.description)}`;
+  const sections: KnowledgeSection[] = [
+    {
+      heading: "Company Details",
+      items: [
+        `Location and address: ${siteConfig.address.full}, ${siteConfig.address.region}, ${siteConfig.address.country}.`,
+        `Service coverage: ${siteConfig.coverage}.`,
+        `Business hours: ${siteConfig.businessHours}.`,
+        `Email: ${siteConfig.email}.`,
+        `Phone: ${siteConfig.phoneDisplay}.`,
+      ],
+    },
+  ];
 
   return {
     id: "company-info",
     title: `${siteConfig.name} Company Information`,
     url: "/contact",
-    text: joinSegments(segments),
+    overview,
+    sections,
+    text: buildFlatText(overview, sections),
   };
 }
 
 export function buildAboutDocument(): KnowledgeDocument {
   const aboutSummary = `${aboutSectionContent.summaryPrefix} ${aboutSectionContent.summaryCity}${aboutSectionContent.summaryBody}`;
-  const segments = [
-    ...collectTextSegments(aboutPageContent),
-    ensureSentenceEnding(aboutSectionContent.eyebrow),
-    ensureSentenceEnding(
-      `${aboutSectionContent.headingLine1} ${aboutSectionContent.headingLine2}`
-    ),
+  const overview = [
+    ensureSentenceEnding(aboutPageContent.title),
+    ensureSentenceEnding(aboutPageContent.subtitle),
     ensureSentenceEnding(aboutSummary),
-    ...collectTextSegments(aboutSectionContent.points),
-    ...collectTextSegments(trustSectionContent),
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  const sections: KnowledgeSection[] = [
+    {
+      heading: `${aboutSectionContent.headingLine1} ${aboutSectionContent.headingLine2}`,
+      items: [...aboutSectionContent.points],
+    },
+    {
+      heading: trustSectionContent.heading,
+      items: [
+        trustSectionContent.description,
+        ...trustSectionContent.trustPoints.map(
+          (point) =>
+            `${ensureSentenceEnding(point.title)} ${ensureSentenceEnding(point.description)} ${point.highlights.join(", ")}.`
+        ),
+        `Standards: ${trustSectionContent.certifications.join(", ")}.`,
+        ...trustSectionContent.metrics.map(
+          (metric) => `${metric.label}: ${metric.value}`
+        ),
+      ],
+    },
   ];
 
   return {
     id: "page:about",
     title: `About ${siteConfig.name}`,
     url: "/about",
-    text: joinSegments(segments),
+    overview,
+    sections,
+    text: buildFlatText(overview, sections),
   };
 }
 
 export function buildHomeDocument(): KnowledgeDocument {
-  const segments = [
-    ensureSentenceEnding(heroContent.badge),
-    ensureSentenceEnding(
-      `${heroContent.headingLine1} ${heroContent.headingHighlight}`
-    ),
-    ...collectTextSegments(heroContent.description),
-    ...collectTextSegments(heroContent.highlights),
-    ...collectTextSegments(heroContent.facilities),
-    ensureSentenceEnding(productsSectionContent.eyebrow),
-    ensureSentenceEnding(
-      `${productsSectionContent.headingLine1} ${productsSectionContent.headingHighlight}`
-    ),
-    ...collectTextSegments(productsSectionContent.description),
-    ...collectTextSegments(homepageFaqs),
+  const overview = [
+    ensureSentenceEnding(`${heroContent.headingLine1} ${heroContent.headingHighlight}`),
+    ensureSentenceEnding(heroContent.description),
+    ensureSentenceEnding(productsSectionContent.description),
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  const sections: KnowledgeSection[] = [
+    {
+      heading: "Highlights & Automation Systems",
+      items: [
+        ...heroContent.highlights,
+        ...heroContent.facilities.map(
+          (f) => `${ensureSentenceEnding(f.title)} ${ensureSentenceEnding(f.description)}`
+        ),
+      ],
+    },
+    {
+      heading: "FAQ",
+      items: homepageFaqs.map(
+        (faq) => `${ensureSentenceEnding(faq.question)} ${ensureSentenceEnding(faq.answer)}`
+      ),
+    },
   ];
 
   return {
     id: "page:home",
     title: `${siteConfig.name} Overview & FAQs`,
     url: "/",
-    text: joinSegments(segments),
+    overview,
+    sections,
+    text: buildFlatText(overview, sections),
   };
 }
 

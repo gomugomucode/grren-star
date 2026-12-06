@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import MiniSearch from "minisearch";
-import { knowledgeBase, type KnowledgeDocument } from "@/lib/chatbot/knowledge";
+import {
+  knowledgeBase,
+  type KnowledgeDocument,
+  type KnowledgeSection,
+} from "@/lib/chatbot/knowledge";
 import { generateAnswer } from "@/lib/chatbot/llm";
 import { matchPresetResponse } from "@/lib/chatbot/presets";
 import {
@@ -17,7 +21,15 @@ const AI_GLOBAL_PER_DAY = 100;
 const MIN_SCORE = 3;
 const MAX_RESULTS = 3;
 const MAX_QUERY_LENGTH = 300;
-const MAX_ANSWER_LENGTH = 260;
+const MAX_SUMMARY_LENGTH = 260;
+const MAX_SECTIONS = 3;
+const MAX_ITEMS_PER_SECTION = 5;
+
+export type StructuredAnswer = {
+  title: string;
+  summary: string;
+  sections: KnowledgeSection[];
+};
 
 const STOP_WORDS = new Set([
   "a", "about", "an", "and", "are", "as", "at", "be", "by", "can", "do",
@@ -28,7 +40,7 @@ const STOP_WORDS = new Set([
 
 const searchIndex = new MiniSearch<KnowledgeDocument>({
   fields: ["title", "text"],
-  storeFields: ["title", "url", "text"],
+  storeFields: ["title", "url", "overview", "sections", "text"],
   processTerm: (term) => {
     const lower = term.toLowerCase();
     return STOP_WORDS.has(lower) ? null : lower;
@@ -42,31 +54,79 @@ const searchIndex = new MiniSearch<KnowledgeDocument>({
 
 searchIndex.addAll(knowledgeBase);
 
-function trimToSentenceBoundary(text: string, maxLength = MAX_ANSWER_LENGTH): string {
+const knowledgeById = new Map<string, KnowledgeDocument>(
+  knowledgeBase.map((doc) => [doc.id, doc])
+);
+
+function takeFirstSentences(
+  text: string,
+  maxSentences = 2,
+  maxLength = MAX_SUMMARY_LENGTH
+): string {
   const normalized = text.replace(/\s+/g, " ").trim();
-  if (normalized.length <= maxLength) {
-    return normalized;
+  if (!normalized) return "";
+
+  const matches: string[] = [];
+  const sentencePattern = /[^.!?]+[.!?]+(?=\s|$)/g;
+  let match: RegExpExecArray | null = sentencePattern.exec(normalized);
+  while (match !== null && matches.length < maxSentences) {
+    matches.push(match[0].trim());
+    match = sentencePattern.exec(normalized);
   }
 
-  const slice = normalized.slice(0, maxLength);
-  let lastSentenceEnd = -1;
-  const sentenceEndPattern = /[.!?](?=\s|$)/g;
-  let match: RegExpExecArray | null = sentenceEndPattern.exec(slice);
-  while (match !== null) {
-    lastSentenceEnd = match.index + 1;
-    match = sentenceEndPattern.exec(slice);
+  const candidate = matches.length > 0 ? matches.join(" ") : normalized;
+  if (candidate.length <= maxLength) {
+    return candidate;
   }
 
-  if (lastSentenceEnd > 0) {
-    return slice.slice(0, lastSentenceEnd).trim();
+  const slice = candidate.slice(0, maxLength);
+  const firstEnd = slice.search(/[.!?](?=\s|$)/);
+  if (firstEnd > 0) {
+    return slice.slice(0, firstEnd + 1).trim();
   }
 
   const lastSpace = slice.lastIndexOf(" ");
-  if (lastSpace > 0) {
-    return `${slice.slice(0, lastSpace).trim()}…`;
+  return lastSpace > 0 ? `${slice.slice(0, lastSpace).trim()}...` : slice;
+}
+
+function normalizeSections(rawSections: unknown): KnowledgeSection[] {
+  if (!Array.isArray(rawSections)) return [];
+
+  const result: KnowledgeSection[] = [];
+  for (const entry of rawSections) {
+    if (!entry || typeof entry !== "object") continue;
+    const sec = entry as { heading?: unknown; items?: unknown };
+    if (typeof sec.heading !== "string" || !Array.isArray(sec.items)) continue;
+
+    const heading = sec.heading.trim();
+    const items = sec.items
+      .filter((item): item is string => typeof item === "string")
+      .map((item) => item.trim())
+      .filter((item) => item.length > 0)
+      .slice(0, MAX_ITEMS_PER_SECTION);
+
+    if (heading && items.length > 0) {
+      result.push({ heading, items });
+    }
+    if (result.length >= MAX_SECTIONS) break;
   }
 
-  return slice;
+  return result;
+}
+
+function buildKeywordAnswer(doc: KnowledgeDocument): StructuredAnswer {
+  const summary = takeFirstSentences(
+    doc.overview || doc.text,
+    2,
+    MAX_SUMMARY_LENGTH
+  );
+  const sections = normalizeSections(doc.sections);
+
+  return {
+    title: doc.title || siteConfig.name,
+    summary,
+    sections,
+  };
 }
 
 function buildNotFoundResponse(query: string) {
@@ -127,6 +187,7 @@ export async function POST(request: Request) {
   if (preset) {
     return NextResponse.json({
       found: true,
+      ai: false,
       answer: preset.answer,
       sources: preset.sources,
     });
@@ -146,8 +207,17 @@ export async function POST(request: Request) {
   }
 
   const bestHit = hits[0];
-  const bestText = typeof bestHit.text === "string" ? bestHit.text : "";
-  const keywordAnswer = trimToSentenceBoundary(bestText, MAX_ANSWER_LENGTH);
+  const matchedDoc = knowledgeById.get(String(bestHit.id));
+  const keywordAnswer = matchedDoc
+    ? buildKeywordAnswer(matchedDoc)
+    : buildKeywordAnswer({
+        id: String(bestHit.id),
+        title: typeof bestHit.title === "string" ? bestHit.title : siteConfig.name,
+        url: typeof bestHit.url === "string" ? bestHit.url : "/",
+        overview: typeof bestHit.text === "string" ? bestHit.text : "",
+        sections: [],
+        text: typeof bestHit.text === "string" ? bestHit.text : "",
+      });
   const sources = hits.map((hit) => ({
     title: typeof hit.title === "string" ? hit.title : "",
     url: typeof hit.url === "string" ? hit.url : "/",
@@ -156,6 +226,7 @@ export async function POST(request: Request) {
   if (!process.env.GEMINI_API_KEY?.trim()) {
     return NextResponse.json({
       found: true,
+      ai: false,
       answer: keywordAnswer,
       sources,
     });
@@ -170,6 +241,7 @@ export async function POST(request: Request) {
   if (!allowed) {
     return NextResponse.json({
       found: true,
+      ai: false,
       answer: keywordAnswer,
       sources,
       aiLimited: true,
@@ -193,13 +265,18 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       found: true,
-      answer: llmResult.answer,
-      sources,
       ai: true,
+      answer: {
+        title: llmResult.title,
+        summary: llmResult.summary,
+        sections: llmResult.sections,
+      },
+      sources,
     });
   } catch {
     return NextResponse.json({
       found: true,
+      ai: false,
       answer: keywordAnswer,
       sources,
     });

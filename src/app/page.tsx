@@ -7,7 +7,6 @@ import AboutSection from "@/components/AboutSection";
 import Products from "@/components/Products";
 import ContactCTA from "@/components/ContactCTA";
 import Footer from "@/components/Footer";
-import WhatsAppFloat from "@/components/WhatsAppFloat";
 import { homepageFaqs } from "@/lib/home-content";
 import { siteConfig } from "@/lib/site-config";
 
@@ -104,7 +103,6 @@ export default function Home() {
       </main>
 
       <Footer />
-      <WhatsAppFloat />
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(homepageJsonLd) }}

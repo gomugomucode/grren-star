@@ -5,11 +5,10 @@ A Next.js website for **Greenstar Suppliers** — entrance and home automation p
 ## Features
 
 - **Interactive Animated Site Diagram** on the homepage (`Automation for every entry point`) featuring a 12-point SMIL-animated isometric compound, area filter chips, hover/focus tooltips, click-to-zoom inspection cards with `Esc` / background reset, and Pause/Play motion toggle
-- **Website Support Chatbot** (`ChatWidget` + `/api/chat`) powered by MiniSearch retrieval across products, services, company info, homepage FAQs, and About content, with an optional Gemini (`@google/genai`) grounded summarization layer, daily per-IP/global caps (Upstash Redis or in-memory fallback), and Call / WhatsApp fallback
+- **Website Support & WhatsApp Chatbot** (`ChatWidget` + `/api/chat`) on the bottom-right powered by MiniSearch retrieval across products, services, company info, homepage FAQs, and About content, with an optional Gemini (`@google/genai`) grounded summarization layer, integrated WhatsApp ordering/quote links, Call fallback, and daily per-IP/global caps
 - **Hero Showcase** for entrance, gate, boom barrier, and garage automation systems
 - **Product Catalogue & Detail Pages** (`/products` and `/products/[slug]`) covering 12 automation & safety systems with per-product **Call** and **WhatsApp** order buttons
 - **Service Pages** (`/services` and `/services/[slug]`) for local expertise across Nepal
-- **Floating WhatsApp Button** on every page
 - **Enquiry & RFQ APIs** (`/api/leads` and `/api/rfq`) with optional database persistence and email notifications
 
 ## Tech Stack
@@ -107,14 +106,13 @@ src/
 │   │   ├── ProductDiagram.tsx        # Interactive 12-pin zoomable site diagram
 │   │   ├── ProductDiagram.module.css # Scoped pin, tooltip & responsive card styles
 │   │   └── scene-markup.ts           # Isometric animated SVG scene markup
-│   ├── ChatWidget.tsx            # Bottom-right support chatbot widget
+│   ├── ChatWidget.tsx            # Bottom-right support & WhatsApp chatbot widget
 │   ├── Navbar.tsx
 │   ├── Hero.tsx
 │   ├── Products.tsx
 │   ├── Services.tsx
 │   ├── ContactForm.tsx
-│   ├── OrderButtons.tsx          # Reusable Call + WhatsApp buttons
-│   └── WhatsAppFloat.tsx         # Fixed WhatsApp order button
+│   └── OrderButtons.tsx          # Reusable Call + WhatsApp buttons
 ├── data/
 │   └── hotspots.ts               # Typed hotspot coordinates, zones & product slugs
 └── lib/

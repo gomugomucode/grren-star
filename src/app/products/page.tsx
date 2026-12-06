@@ -3,7 +3,6 @@ import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import PageHeader from "@/components/PageHeader";
 import Products from "@/components/Products";
-import WhatsAppFloat from "@/components/WhatsAppFloat";
 import { siteConfig } from "@/lib/site-config";
 
 export const metadata: Metadata = {
@@ -27,7 +26,6 @@ export default function ProductsPage() {
       </main>
 
       <Footer />
-      <WhatsAppFloat />
     </div>
   );
 }

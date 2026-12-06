@@ -38,19 +38,45 @@ describe("chatbot LLM adapter (generateAnswer)", () => {
     }
   });
 
-  it("parses strict JSON wrapped in markdown code fences and uses default model", async () => {
+  it("parses structured JSON wrapped in markdown code fences and uses default model", async () => {
     mockGenerateContent.mockResolvedValueOnce({
-      text: '```json\n{"answerable": true, "answer": "Supports up to 1000kg gates on 220V AC."}\n```',
+      text: [
+        "```json",
+        JSON.stringify({
+          answerable: true,
+          title: "Automatic Sliding Gate",
+          summary: "Smooth, motorized operation for residential and industrial entrances.",
+          sections: [
+            {
+              heading: "How to use",
+              items: ["Operate using a remote, keypad, or WiFi controller."],
+            },
+          ],
+        }),
+        "```",
+      ].join("\n"),
     });
 
     const result = await generateAnswer({
-      question: "What gate weight does it support?",
-      contexts: [{ title: "Sliding Gate", text: "Supports gates up to 1000kg on 220V AC." }],
+      question: "How do sliding gates work?",
+      contexts: [
+        {
+          title: "Automatic Sliding Gate",
+          text: "Operate using a remote, keypad, or WiFi controller.",
+        },
+      ],
     });
 
     expect(result).toEqual({
       answerable: true,
-      answer: "Supports up to 1000kg gates on 220V AC.",
+      title: "Automatic Sliding Gate",
+      summary: "Smooth, motorized operation for residential and industrial entrances.",
+      sections: [
+        {
+          heading: "How to use",
+          items: ["Operate using a remote, keypad, or WiFi controller."],
+        },
+      ],
     });
 
     expect(mockGenerateContent).toHaveBeenCalledTimes(1);
@@ -67,7 +93,7 @@ describe("chatbot LLM adapter (generateAnswer)", () => {
 
   it("returns answerable: false cleanly", async () => {
     mockGenerateContent.mockResolvedValueOnce({
-      text: '{"answerable": false, "answer": ""}',
+      text: '{"answerable": false, "title": "", "summary": "", "sections": []}',
     });
 
     const result = await generateAnswer({
@@ -75,10 +101,48 @@ describe("chatbot LLM adapter (generateAnswer)", () => {
       contexts: [{ title: "Sliding Gate", text: "Smooth operation." }],
     });
 
-    expect(result).toEqual({ answerable: false, answer: "" });
+    expect(result).toEqual({
+      answerable: false,
+      title: "",
+      summary: "",
+      sections: [],
+    });
   });
 
-  it("throws on malformed JSON so route falls back to keyword answer", async () => {
+  it("truncates over-long summary, section count, item count, and item words", async () => {
+    const longSummary = Array.from({ length: 75 }, (_, i) => `word${i}`).join(" ");
+    const longItem = Array.from({ length: 35 }, (_, i) => `itemword${i}`).join(" ");
+
+    mockGenerateContent.mockResolvedValueOnce({
+      text: JSON.stringify({
+        answerable: true,
+        title: "Sliding Gate",
+        summary: longSummary,
+        sections: [
+          {
+            heading: "Sec 1",
+            items: [longItem, "two", "three", "four", "five", "six"],
+          },
+          { heading: "Sec 2", items: ["a"] },
+          { heading: "Sec 3", items: ["b"] },
+          { heading: "Sec 4", items: ["c"] },
+        ],
+      }),
+    });
+
+    const result = await generateAnswer({
+      question: "Sliding gate",
+      contexts: [{ title: "Sliding Gate", text: "Smooth operation." }],
+    });
+
+    expect(result.answerable).toBe(true);
+    expect(result.summary.split(/\s+/).length).toBeLessThanOrEqual(60);
+    expect(result.sections).toHaveLength(3);
+    expect(result.sections[0]?.items).toHaveLength(5);
+    expect(result.sections[0]?.items[0]?.split(/\s+/).length).toBeLessThanOrEqual(25);
+  });
+
+  it("throws on malformed JSON or invalid structured shape so route falls back to keyword answer", async () => {
     mockGenerateContent.mockResolvedValueOnce({
       text: "Here is the answer without JSON",
     });
@@ -89,11 +153,32 @@ describe("chatbot LLM adapter (generateAnswer)", () => {
         contexts: [{ title: "Sliding Gate", text: "Smooth operation." }],
       })
     ).rejects.toThrow();
+
+    mockGenerateContent.mockResolvedValueOnce({
+      text: JSON.stringify({
+        answerable: true,
+        title: "Sliding Gate",
+        summary: "Short summary",
+        sections: "not-an-array",
+      }),
+    });
+
+    await expect(
+      generateAnswer({
+        question: "Sliding gate",
+        contexts: [{ title: "Sliding Gate", text: "Smooth operation." }],
+      })
+    ).rejects.toThrow();
   });
 
-  it("forces answerable: false when LLM output contains phone numbers or URLs", async () => {
+  it("forces answerable: false when LLM output contains phone numbers, emails, or URLs", async () => {
     mockGenerateContent.mockResolvedValueOnce({
-      text: '{"answerable": true, "answer": "Call +977 9800000000 for details."}',
+      text: JSON.stringify({
+        answerable: true,
+        title: "Contact",
+        summary: "Call +977 9800000000 for details.",
+        sections: [],
+      }),
     });
 
     await expect(
@@ -101,10 +186,25 @@ describe("chatbot LLM adapter (generateAnswer)", () => {
         question: "Contact",
         contexts: [{ title: "Company", text: "Located in Butwal." }],
       })
-    ).resolves.toEqual({ answerable: false, answer: "" });
+    ).resolves.toEqual({
+      answerable: false,
+      title: "",
+      summary: "",
+      sections: [],
+    });
 
     mockGenerateContent.mockResolvedValueOnce({
-      text: '{"answerable": true, "answer": "Visit https://evil.example.com now."}',
+      text: JSON.stringify({
+        answerable: true,
+        title: "Website",
+        summary: "Details below",
+        sections: [
+          {
+            heading: "Links",
+            items: ["Visit https://evil.example.com now."],
+          },
+        ],
+      }),
     });
 
     await expect(
@@ -112,7 +212,12 @@ describe("chatbot LLM adapter (generateAnswer)", () => {
         question: "Website",
         contexts: [{ title: "Company", text: "Located in Butwal." }],
       })
-    ).resolves.toEqual({ answerable: false, answer: "" });
+    ).resolves.toEqual({
+      answerable: false,
+      title: "",
+      summary: "",
+      sections: [],
+    });
   });
 
   it("throws when GEMINI_API_KEY is missing", async () => {

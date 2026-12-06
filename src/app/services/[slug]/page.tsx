@@ -6,7 +6,6 @@ import { servicePages } from "@/lib/services";
 import OrderButtons from "@/components/OrderButtons";
 import FaqSection from "@/components/FaqSection";
 import Footer from "@/components/Footer";
-import WhatsAppFloat from "@/components/WhatsAppFloat";
 import { siteConfig } from "@/lib/site-config";
 import { ArrowRight, CheckCircle2 } from "lucide-react";
 
@@ -164,7 +163,7 @@ export default async function ServicePage({ params }: { params: Promise<{ slug: 
                 <div className="rounded-3xl border border-slate-200 bg-white p-8 sm:p-10 shadow-sm hover:shadow-md transition-shadow">
                   <h2 className="text-2xl font-bold text-slate-900 mb-4">Why choose Greenstar?</h2>
                   <p className="text-slate-600 leading-relaxed font-light">
-                    We understand Nepal's market, local delivery requirements, and the need for durable automation systems backed by expert engineering support available directly via direct line or WhatsApp.
+                    We understand Nepal&apos;s market, local delivery requirements, and the need for durable automation systems backed by expert engineering support available directly via direct line or WhatsApp.
                   </p>
                 </div>
               </div>
@@ -208,7 +207,6 @@ export default async function ServicePage({ params }: { params: Promise<{ slug: 
       </main>
       
       <Footer />
-      <WhatsAppFloat />
 
       <script
         type="application/ld+json"

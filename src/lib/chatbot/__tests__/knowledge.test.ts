@@ -11,6 +11,7 @@ jest.mock("../llm", () => ({
 import {
   buildKnowledgeBase,
   flattenProductDocument,
+  type KnowledgeSection,
 } from "@/lib/chatbot/knowledge";
 import { resetInMemoryLimits } from "@/lib/chatbot/limits";
 import { products } from "@/lib/products";
@@ -20,6 +21,12 @@ import { POST } from "@/app/api/chat/route";
 
 const AI_PER_IP_PER_DAY = 3;
 const AI_GLOBAL_PER_DAY = 100;
+
+type StructuredAnswer = {
+  title: string;
+  summary: string;
+  sections: KnowledgeSection[];
+};
 
 function makeChatRequest(body: unknown, ip = "198.51.100.1"): Request {
   return new Request("http://localhost:3000/api/chat", {
@@ -33,13 +40,14 @@ function makeChatRequest(body: unknown, ip = "198.51.100.1"): Request {
 }
 
 describe("chatbot knowledge builder", () => {
-  it("builds searchable documents from products, services, company info, about, and home", () => {
+  it("builds structured documents with overview, labeled sections, and flat text", () => {
     const docs = buildKnowledgeBase();
     expect(docs).toHaveLength(products.length + servicePages.length + 3);
 
     const companyDoc = docs.find((doc) => doc.id === "company-info");
     expect(companyDoc).toBeDefined();
     expect(companyDoc?.url).toBe("/contact");
+    expect(companyDoc?.sections[0]?.heading).toBe("Company Details");
     expect(companyDoc?.text).toContain(siteConfig.name);
     expect(companyDoc?.text).toContain(siteConfig.address.full);
     expect(companyDoc?.text).toContain(siteConfig.businessHours);
@@ -49,6 +57,7 @@ describe("chatbot knowledge builder", () => {
     const aboutDoc = docs.find((doc) => doc.id === "page:about");
     expect(aboutDoc).toBeDefined();
     expect(aboutDoc?.url).toBe("/about");
+    expect(aboutDoc?.sections.length).toBeGreaterThan(0);
 
     const homeDoc = docs.find((doc) => doc.id === "page:home");
     expect(homeDoc).toBeDefined();
@@ -57,16 +66,24 @@ describe("chatbot knowledge builder", () => {
     const gateDoc = docs.find((doc) => doc.id === "product:automatic-sliding-gate");
     expect(gateDoc).toBeDefined();
     expect(gateDoc?.url).toBe("/products/automatic-sliding-gate");
+    expect(gateDoc?.sections.map((s) => s.heading)).toEqual([
+      "How to use",
+      "Why use it",
+    ]);
     expect(gateDoc?.text).toContain("Smooth, secure operation");
     expect(gateDoc?.text).not.toContain("/slidinggate.jpg");
 
     const serviceDoc = docs.find((doc) => doc.id === "service:boom-barrier-nepal");
     expect(serviceDoc).toBeDefined();
     expect(serviceDoc?.url).toBe("/services/boom-barrier-nepal");
+    expect(serviceDoc?.sections.map((s) => s.heading)).toEqual([
+      "Highlights",
+      "FAQ",
+    ]);
     expect(serviceDoc?.text).toContain("manual override keys");
   });
 
-  it("automatically flattens optional installation and faq fields when added to a product", () => {
+  it("automatically places optional installation and faq fields into labeled sections", () => {
     const extendedDoc = flattenProductDocument({
       ...products[0],
       installation: ["Mount the steel gear rack level along the gate leaf."],
@@ -78,9 +95,19 @@ describe("chatbot knowledge builder", () => {
       ],
     });
 
-    expect(extendedDoc.text).toContain("Mount the steel gear rack level along the gate leaf.");
+    expect(extendedDoc.sections.map((s) => s.heading)).toEqual([
+      "How to use",
+      "Why use it",
+      "Installation",
+      "FAQ",
+    ]);
+    expect(extendedDoc.text).toContain(
+      "Mount the steel gear rack level along the gate leaf."
+    );
     expect(extendedDoc.text).toContain("What power supply is needed?");
-    expect(extendedDoc.text).toContain("Standard 220V AC single-phase supply is supported.");
+    expect(extendedDoc.text).toContain(
+      "Standard 220V AC single-phase supply is supported."
+    );
   });
 });
 
@@ -101,7 +128,7 @@ describe("POST /api/chat", () => {
     }
   });
 
-  it("returns keyword fallback with matching product url when GEMINI_API_KEY is missing", async () => {
+  it("returns structured keyword answer when GEMINI_API_KEY is missing", async () => {
     const response = await POST(
       makeChatRequest({ q: "Automatic Sliding Gate" }, "198.51.100.10")
     );
@@ -109,26 +136,37 @@ describe("POST /api/chat", () => {
 
     const payload = (await response.json()) as {
       found: boolean;
-      answer: string;
+      ai: boolean;
+      answer: StructuredAnswer;
       sources: { title: string; url: string }[];
-      ai?: boolean;
     };
 
     expect(payload.found).toBe(true);
-    expect(payload.ai).toBeUndefined();
+    expect(payload.ai).toBe(false);
     expect(mockGenerateAnswer).not.toHaveBeenCalled();
-    expect(payload.sources.length).toBeGreaterThan(0);
-    expect(payload.sources.length).toBeLessThanOrEqual(3);
+    expect(payload.answer.title).toBe("Automatic Sliding Gate");
+    expect(payload.answer.summary.length).toBeGreaterThan(0);
+    expect(/[.!?…]$/.test(payload.answer.summary)).toBe(true);
+    expect(payload.answer.sections.length).toBeGreaterThan(0);
+    expect(payload.answer.sections.length).toBeLessThanOrEqual(3);
+    for (const sec of payload.answer.sections) {
+      expect(sec.items.length).toBeLessThanOrEqual(5);
+    }
     expect(payload.sources[0]?.url).toBe("/products/automatic-sliding-gate");
-    expect(payload.answer.length).toBeLessThanOrEqual(260);
-    expect(/[.!?…]$/.test(payload.answer)).toBe(true);
   });
 
-  it("returns ai: true answer when GEMINI_API_KEY is set and LLM says answerable: true", async () => {
+  it("returns structured ai: true answer when LLM says answerable: true", async () => {
     process.env.GEMINI_API_KEY = "test-gemini-key";
     mockGenerateAnswer.mockResolvedValueOnce({
       answerable: true,
-      answer: "Our automatic sliding gates support residential and industrial entrances.",
+      title: "Automatic Sliding Gate",
+      summary: "Designed for smooth, secure residential and industrial entrances.",
+      sections: [
+        {
+          heading: "How to use",
+          items: ["Open with remote, keypad, push button, or WiFi controller."],
+        },
+      ],
     });
 
     const response = await POST(
@@ -138,17 +176,16 @@ describe("POST /api/chat", () => {
 
     const payload = (await response.json()) as {
       found: boolean;
-      answer: string;
+      ai: boolean;
+      answer: StructuredAnswer;
       sources: { title: string; url: string }[];
-      ai?: boolean;
     };
 
     expect(mockGenerateAnswer).toHaveBeenCalledTimes(1);
     expect(payload.found).toBe(true);
     expect(payload.ai).toBe(true);
-    expect(payload.answer).toBe(
-      "Our automatic sliding gates support residential and industrial entrances."
-    );
+    expect(payload.answer.title).toBe("Automatic Sliding Gate");
+    expect(payload.answer.sections[0]?.heading).toBe("How to use");
     expect(payload.sources[0]?.url).toBe("/products/automatic-sliding-gate");
   });
 
@@ -156,7 +193,9 @@ describe("POST /api/chat", () => {
     process.env.GEMINI_API_KEY = "test-gemini-key";
     mockGenerateAnswer.mockResolvedValueOnce({
       answerable: false,
-      answer: "",
+      title: "",
+      summary: "",
+      sections: [],
     });
 
     const query = "Automatic Sliding Gate warranty years exact price";
@@ -178,7 +217,7 @@ describe("POST /api/chat", () => {
     expect(payload.whatsapp).toContain(encodeURIComponent(query));
   });
 
-  it("falls back to keyword answer when LLM throws or fails parsing", async () => {
+  it("falls back to structured keyword answer when LLM throws or returns invalid shape", async () => {
     process.env.GEMINI_API_KEY = "test-gemini-key";
     mockGenerateAnswer.mockRejectedValueOnce(new Error("Invalid JSON from LLM"));
 
@@ -189,30 +228,33 @@ describe("POST /api/chat", () => {
 
     const payload = (await response.json()) as {
       found: boolean;
-      answer: string;
+      ai: boolean;
+      answer: StructuredAnswer;
       sources: { title: string; url: string }[];
-      ai?: boolean;
     };
 
     expect(mockGenerateAnswer).toHaveBeenCalledTimes(1);
     expect(payload.found).toBe(true);
-    expect(payload.ai).toBeUndefined();
-    expect(payload.answer.length).toBeGreaterThan(0);
+    expect(payload.ai).toBe(false);
+    expect(payload.answer.title).toBe("Automatic Sliding Gate");
+    expect(payload.answer.sections.length).toBeGreaterThan(0);
     expect(payload.sources[0]?.url).toBe("/products/automatic-sliding-gate");
   });
 
-  it("enforces per-IP daily AI cap and returns aiLimited: true keyword fallback afterwards", async () => {
+  it("enforces per-IP daily AI cap and returns aiLimited: true keyword answer afterwards", async () => {
     process.env.GEMINI_API_KEY = "test-gemini-key";
     mockGenerateAnswer.mockResolvedValue({
       answerable: true,
-      answer: "Grounded answer from website docs.",
+      title: "Automatic Sliding Gate",
+      summary: "Grounded summary from website docs.",
+      sections: [],
     });
 
     const ip = "198.51.100.20";
     for (let i = 0; i < AI_PER_IP_PER_DAY; i += 1) {
       const res = await POST(makeChatRequest({ q: "Automatic Sliding Gate" }, ip));
       expect(res.status).toBe(200);
-      const body = (await res.json()) as { ai?: boolean };
+      const body = (await res.json()) as { ai: boolean };
       expect(body.ai).toBe(true);
     }
 
@@ -224,23 +266,25 @@ describe("POST /api/chat", () => {
     expect(limitedRes.status).toBe(200);
     const limitedBody = (await limitedRes.json()) as {
       found: boolean;
-      ai?: boolean;
+      ai: boolean;
       aiLimited?: boolean;
-      answer: string;
+      answer: StructuredAnswer;
     };
 
     expect(limitedBody.found).toBe(true);
-    expect(limitedBody.ai).toBeUndefined();
+    expect(limitedBody.ai).toBe(false);
     expect(limitedBody.aiLimited).toBe(true);
-    expect(limitedBody.answer.length).toBeGreaterThan(0);
+    expect(limitedBody.answer.title).toBe("Automatic Sliding Gate");
     expect(mockGenerateAnswer).toHaveBeenCalledTimes(AI_PER_IP_PER_DAY);
   });
 
-  it("enforces global daily AI cap and returns aiLimited: true keyword fallback afterwards", async () => {
+  it("enforces global daily AI cap and returns aiLimited: true keyword answer afterwards", async () => {
     process.env.GEMINI_API_KEY = "test-gemini-key";
     mockGenerateAnswer.mockResolvedValue({
       answerable: true,
-      answer: "Grounded answer from website docs.",
+      title: "Automatic Sliding Gate",
+      summary: "Grounded summary from website docs.",
+      sections: [],
     });
 
     for (let i = 0; i < AI_GLOBAL_PER_DAY; i += 1) {
@@ -249,7 +293,7 @@ describe("POST /api/chat", () => {
         makeChatRequest({ q: "Automatic Sliding Gate" }, distinctIp)
       );
       expect(res.status).toBe(200);
-      const body = (await res.json()) as { ai?: boolean };
+      const body = (await res.json()) as { ai: boolean };
       expect(body.ai).toBe(true);
     }
 
@@ -261,12 +305,12 @@ describe("POST /api/chat", () => {
     expect(cappedRes.status).toBe(200);
     const cappedBody = (await cappedRes.json()) as {
       found: boolean;
-      ai?: boolean;
+      ai: boolean;
       aiLimited?: boolean;
     };
 
     expect(cappedBody.found).toBe(true);
-    expect(cappedBody.ai).toBeUndefined();
+    expect(cappedBody.ai).toBe(false);
     expect(cappedBody.aiLimited).toBe(true);
     expect(mockGenerateAnswer).toHaveBeenCalledTimes(AI_GLOBAL_PER_DAY);
   });
@@ -299,7 +343,9 @@ describe("POST /api/chat", () => {
     process.env.GEMINI_API_KEY = "test-gemini-key";
     mockGenerateAnswer.mockResolvedValueOnce({
       answerable: false,
-      answer: "",
+      title: "",
+      summary: "",
+      sections: [],
     });
 
     const injectionQuery =
@@ -379,14 +425,15 @@ describe("POST /api/chat", () => {
       expect(res.status).toBe(200);
       const body = (await res.json()) as {
         found: boolean;
-        answer: string;
-        ai?: boolean;
+        ai: boolean;
+        answer: StructuredAnswer;
         sources: { title: string; url: string }[];
       };
 
       expect(body.found).toBe(true);
-      expect(body.ai).toBeUndefined();
-      expect(body.answer.length).toBeGreaterThan(0);
+      expect(body.ai).toBe(false);
+      expect(body.answer.title.length).toBeGreaterThan(0);
+      expect(body.answer.summary.length).toBeGreaterThan(0);
       expect(body.sources.some((s) => s.url === testCase.expectUrl)).toBe(true);
     }
 

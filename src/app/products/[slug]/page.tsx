@@ -14,7 +14,6 @@ import {
 } from "lucide-react";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
-import WhatsAppFloat from "@/components/WhatsAppFloat";
 import { getProductBySlug, products } from "@/lib/products";
 import { getTelLink, getWhatsAppLink, siteConfig } from "@/lib/site-config";
 
@@ -258,7 +257,6 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
       </main>
 
       <Footer />
-      <WhatsAppFloat />
     </div>
   );
 }

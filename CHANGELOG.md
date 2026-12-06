@@ -4,6 +4,14 @@ All notable changes to the Greenstar Suppliers web application are documented in
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2026-12-06]
+
+### Changed
+- Upgraded `src/lib/chatbot/knowledge.ts`, `src/lib/chatbot/presets.ts`, `src/lib/chatbot/llm.ts`, and `src/app/api/chat/route.ts` to produce structured `{ title, summary, sections }` chatbot responses backed by labeled document sections, runtime validation/truncation (summary <= 60 words, <= 3 sections, <= 5 items/section, <= 25 words/item), and plain-text enforcement.
+- Redesigned `src/components/ChatWidget.tsx` with structured answer cards, `View: [title]` source chips, unified `siteConfig` Call/WhatsApp card footers, header `Order on WhatsApp` quick button, persistent contact bar above the input (with latest-query WhatsApp prefill), product-title starter chips + `Request a quote` link, contextual follow-up question chips after replies, brand avatar (`siteConfig.logo`), three-dot typing animation, and bottom-right positioning.
+- Removed standalone `<WhatsAppFloat />` renders from all pages (`src/app/page.tsx`, `src/app/about/page.tsx`, `src/app/contact/page.tsx`, `src/app/products/page.tsx`, `src/app/products/[slug]/page.tsx`, `src/app/services/page.tsx`, `src/app/services/[slug]/page.tsx`) in favor of integrated WhatsApp access inside `ChatWidget`.
+- Updated Jest and React Testing Library tests in `src/lib/chatbot/__tests__/knowledge.test.ts`, `src/lib/chatbot/__tests__/llm.test.ts`, and `src/components/__tests__/ChatWidget.test.tsx` to cover structured answers, contact bars/footers, chip disappearance, invalid-shape fallbacks, and XSS-safe plain-text rendering.
+
 ## [2026-12-04]
 
 ### Added

@@ -4,7 +4,6 @@ import Footer from "@/components/Footer";
 import PageHeader from "@/components/PageHeader";
 import AboutSection from "@/components/AboutSection";
 import TrustSection from "@/components/TrustSection";
-import WhatsAppFloat from "@/components/WhatsAppFloat";
 import { aboutPageContent } from "@/lib/about";
 import { siteConfig } from "@/lib/site-config";
 
@@ -29,7 +28,6 @@ export default function AboutPage() {
       </main>
 
       <Footer />
-      <WhatsAppFloat />
     </div>
   );
 }
