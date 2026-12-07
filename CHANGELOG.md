@@ -4,6 +4,11 @@ All notable changes to the Greenstar Suppliers web application are documented in
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2026-12-07]
+
+### Changed
+- Replaced `index.html`, `src/components/home/scene-markup.ts`, `src/data/hotspots.ts`, and `src/components/home/ProductDiagram.tsx` diagram scene & hotspot coordinates with the updated SMIL-animated compound illustration from `automation-site.html` (delivery vans, workers, and calibrated 12-pin coordinates mapped to product pages).
+
 ## [2026-12-06]
 
 ### Changed

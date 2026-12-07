@@ -7,7 +7,7 @@ import { HOTSPOTS, ZONES, type Hotspot, type ZoneFilter } from "@/data/hotspots"
 import { SCENE_MARKUP } from "@/components/home/scene-markup";
 import styles from "@/components/home/ProductDiagram.module.css";
 
-const VB = { x: 230, y: 96, w: 1140, h: 640 } as const;
+const VB = { x: 230, y: 84, w: 1140, h: 640 } as const;
 
 function toViewportCoords(h: Hotspot) {
   return {
@@ -57,7 +57,16 @@ export default function ProductDiagram() {
   }, []);
 
   useEffect(() => {
-    svgRef.current = worldRef.current?.querySelector("svg") ?? null;
+    const svg = worldRef.current?.querySelector("svg") ?? null;
+    svgRef.current = svg;
+    if (svg) {
+      try {
+        svg.unpauseAnimations?.();
+        svg.setCurrentTime?.(0);
+      } catch {
+        // Ignore browsers without SMIL timing controls
+      }
+    }
   }, []);
 
   useEffect(() => {
