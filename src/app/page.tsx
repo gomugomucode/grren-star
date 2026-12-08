@@ -5,6 +5,7 @@ import ProductDiagram from "@/components/home/ProductDiagram";
 
 import AboutSection from "@/components/AboutSection";
 import BrandsStrip from "@/components/BrandsStrip";
+import DeaSection from "@/components/DeaSection";
 import Products from "@/components/Products";
 import ContactCTA from "@/components/ContactCTA";
 import Footer from "@/components/Footer";
@@ -98,6 +99,7 @@ export default function Home() {
       <main className="flex-grow">
         <Hero />
         <ProductDiagram />
+        <DeaSection />
         <Products limit={3} />
         <BrandsStrip />
         <AboutSection />

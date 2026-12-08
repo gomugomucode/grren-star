@@ -39,7 +39,7 @@ export default function BrandsPage() {
 
         <section className="py-16 lg:py-20">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
               {brands.map((brand) => {
                 const brandProducts = products.filter(
                   (product) => product.brandSlug === brand.slug

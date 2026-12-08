@@ -8,6 +8,7 @@ const routes = [
   "/",
   "/about",
   "/contact",
+  "/dea",
   "/products",
   ...products.map((product) => `/products/${product.slug}`),
   "/brands",

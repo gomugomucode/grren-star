@@ -6,13 +6,6 @@ import MapSection from "@/components/MapSection";
 import { getTelLink, getWhatsAppLink, siteConfig } from "@/lib/site-config";
 
 export default function Footer() {
-  const handleScrollTo = (e: React.MouseEvent<HTMLAnchorElement>, href: string) => {
-    if (!href.startsWith("#")) {
-      return;
-    }
-    e.preventDefault();
-    document.querySelector(href)?.scrollIntoView({ behavior: "smooth" });
-  };
 
   return (
     <footer className="bg-slate-900 text-slate-300 pt-14 pb-8">
@@ -57,7 +50,9 @@ export default function Footer() {
                 <h4 className="text-xs font-bold text-white uppercase tracking-widest mb-4">Quick Links</h4>
                 <ul className="space-y-2 text-sm">
                   {[
+                    { name: "Home", href: "/" },
                     { name: "About", href: "/about" },
+                    { name: "DEA", href: "/dea" },
                     { name: "Products", href: "/products" },
                     { name: "Services", href: "/services" },
                     { name: "Contact", href: "/contact" },
