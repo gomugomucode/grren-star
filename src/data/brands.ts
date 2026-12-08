@@ -20,7 +20,8 @@ export const brands: Brand[] = [
     name: "Ditec",
     description:
       "Entrance and gate automation systems supplied through Greenstar Suppliers for residential, commercial, and industrial sites across Nepal.",
-    logoAllowed: false,
+    logo: "/brands/ditec-logo.png",
+    logoAllowed: true,
     dealerStatus: "reseller",
     brochureRedistributable: false,
   },

@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
+import DeaSpecsTable from "@/components/DeaSpecsTable";
 import { deaData } from "@/data/dea";
 import { getTelLink, getWhatsAppLink, siteConfig } from "@/lib/site-config";
 
@@ -34,6 +35,7 @@ export default function DeaPage() {
   const motorDiagram = deaData.diagrams[0];
   const controlBoardDiagram = deaData.diagrams[1];
   const wiringDiagram = deaData.diagrams[2];
+  const dimensionsDiagram = deaData.diagrams[3];
   const whatsappMessage = `Hello ${siteConfig.name}, I would like pricing and availability for the ${deaData.title} (${deaData.model}).`;
 
   return (
@@ -82,7 +84,7 @@ export default function DeaPage() {
                   {deaData.summary}
                 </p>
 
-                <div className="mt-6 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="mt-6 grid grid-cols-2 gap-3">
                   {deaData.highlights.map((item) => (
                     <div
                       key={item.label}
@@ -283,6 +285,84 @@ export default function DeaPage() {
                 </table>
               </div>
             </div>
+          </div>
+        </section>
+
+        {/* Dimensions */}
+        <section className="py-14 lg:py-20 bg-slate-50 border-t border-slate-200">
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+            <div className="max-w-2xl mb-8">
+              <p className="text-xs font-bold text-green-700 tracking-[0.2em] uppercase mb-2">
+                Physical Dimensions
+              </p>
+              <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
+                {dimensionsDiagram.title}
+              </h2>
+              <p className="mt-2 text-sm sm:text-base text-slate-600">
+                {dimensionsDiagram.caption}
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
+              {deaData.dimensionsSummary.map((item) => (
+                <div
+                  key={item.label}
+                  className="rounded-xl border border-slate-200 bg-white px-4 py-3.5"
+                >
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                    {item.label}
+                  </p>
+                  <p className="mt-1 text-sm font-bold text-slate-900">
+                    {item.value}
+                  </p>
+                </div>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-[0.85fr_1.15fr] gap-6 items-stretch">
+              <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm flex items-center justify-center">
+                <div className="relative aspect-[3/4] w-full max-w-[300px] overflow-hidden rounded-xl bg-white">
+                  <Image
+                    src={deaData.productImage.src}
+                    alt={deaData.productImage.alt}
+                    fill
+                    className="object-contain p-2"
+                    sizes="(max-width: 1024px) 100vw, 320px"
+                  />
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-slate-200 bg-white p-3 sm:p-5 shadow-sm">
+                <div className="relative aspect-[1/1] sm:aspect-[11/10] w-full overflow-hidden rounded-xl bg-white">
+                  <Image
+                    src={dimensionsDiagram.src}
+                    alt={dimensionsDiagram.alt}
+                    fill
+                    className="object-contain p-2"
+                    sizes="(max-width: 1024px) 100vw, 55vw"
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Technical Specifications */}
+        <section className="py-14 lg:py-20 border-t border-slate-200">
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+            <div className="max-w-2xl mb-8">
+              <p className="text-xs font-bold text-green-700 tracking-[0.2em] uppercase mb-2">
+                Technical Data
+              </p>
+              <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
+                {deaData.specificationsMeta.title}
+              </h2>
+              <p className="mt-2 text-sm sm:text-base text-slate-600">
+                {deaData.specificationsMeta.caption}
+              </p>
+            </div>
+
+            <DeaSpecsTable />
           </div>
         </section>
 

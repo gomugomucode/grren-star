@@ -1,7 +1,49 @@
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, Cpu } from "lucide-react";
-import { deaData } from "@/data/dea";
+import { deaData, type DeaDiagram } from "@/data/dea";
+import DeaSpecsTable from "@/components/DeaSpecsTable";
+
+function DiagramCard({
+  diagram,
+  aspectClass,
+  sizes,
+}: {
+  diagram: DeaDiagram;
+  aspectClass: string;
+  sizes: string;
+}) {
+  return (
+    <Link
+      href="/dea"
+      className="group rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-sm hover:border-green-300 hover:shadow-md transition-all flex flex-col"
+    >
+      <div className={`relative ${aspectClass} bg-slate-50 border-b border-slate-100 p-3`}>
+        <Image
+          src={diagram.src}
+          alt={diagram.alt}
+          fill
+          className="object-contain p-2 group-hover:scale-[1.02] transition-transform duration-300"
+          sizes={sizes}
+        />
+      </div>
+      <div className="p-5 flex-1 flex flex-col justify-between">
+        <div>
+          <h3 className="text-base font-bold text-slate-900 group-hover:text-green-700 transition-colors">
+            {diagram.title}
+          </h3>
+          <p className="mt-1.5 text-xs sm:text-sm text-slate-600 leading-relaxed">
+            {diagram.caption}
+          </p>
+        </div>
+        <span className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-green-700">
+          Explore details
+          <ArrowRight className="h-3.5 w-3.5" />
+        </span>
+      </div>
+    </Link>
+  );
+}
 
 export default function DeaSection() {
   return (
@@ -47,7 +89,7 @@ export default function DeaSection() {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 mb-10">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-10">
           {deaData.highlights.map((item) => (
             <div
               key={item.label}
@@ -63,38 +105,27 @@ export default function DeaSection() {
           ))}
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
           {deaData.diagrams.map((diagram) => (
-            <Link
+            <DiagramCard
               key={diagram.id}
-              href="/dea"
-              className="group rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-sm hover:border-green-300 hover:shadow-md transition-all flex flex-col"
-            >
-              <div className="relative aspect-[16/10] bg-slate-50 border-b border-slate-100 p-3">
-                <Image
-                  src={diagram.src}
-                  alt={diagram.alt}
-                  fill
-                  className="object-contain p-2 group-hover:scale-[1.02] transition-transform duration-300"
-                  sizes="(max-width: 768px) 100vw, 33vw"
-                />
-              </div>
-              <div className="p-5 flex-1 flex flex-col justify-between">
-                <div>
-                  <h3 className="text-base font-bold text-slate-900 group-hover:text-green-700 transition-colors">
-                    {diagram.title}
-                  </h3>
-                  <p className="mt-1.5 text-xs sm:text-sm text-slate-600 leading-relaxed">
-                    {diagram.caption}
-                  </p>
-                </div>
-                <span className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-green-700">
-                  Explore details
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </span>
-              </div>
-            </Link>
+              diagram={diagram}
+              aspectClass="aspect-[16/10]"
+              sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
+            />
           ))}
+        </div>
+
+        <div className="mt-10">
+          <div className="mb-4">
+            <h3 className="text-xl font-bold text-slate-900">
+              {deaData.specificationsMeta.title}
+            </h3>
+            <p className="mt-1 text-sm text-slate-600">
+              {deaData.specificationsMeta.caption}
+            </p>
+          </div>
+          <DeaSpecsTable />
         </div>
       </div>
     </section>
