@@ -4,6 +4,7 @@
 
 .plane {
   position: relative;
+  aspect-ratio: 1140 / 640;
   border-radius: 16px;
   overflow: hidden;
   border: 1px solid #cbd8cd;
@@ -25,10 +26,12 @@
   display: block;
   width: 100%;
   height: auto;
+  aspect-ratio: 1140 / 640;
 }
 
 .pin {
   position: absolute;
+  z-index: 2;
   width: 30px;
   height: 30px;
   margin: -15px 0 0 -15px;
@@ -147,6 +150,7 @@
   left: 16px;
   bottom: 16px;
   width: 310px;
+  max-width: calc(100% - 32px);
   background: #ffffff;
   color: #0f172a;
   border: 1px solid #cbd8cd;

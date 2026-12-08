@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
 import {
@@ -41,22 +41,36 @@ export default function ProductDiagram() {
   const stepFillRefs = useRef<(HTMLSpanElement | null)[]>([]);
   const pendingScrollRef = useRef(false);
   const currentRef = useRef<Hotspot | null>(null);
+  const pausedRef = useRef(false);
+  const simTimeRef = useRef(0);
+  const lastFrameMsRef = useRef<number | null>(null);
+  const lastSvgTimeRef = useRef<number | null>(null);
+  const frozenSvgFramesRef = useRef(0);
 
   const [current, setCurrent] = useState<Hotspot | null>(null);
   const [activeZone, setActiveZone] = useState<ZoneFilter>("all");
   const [activeStageId, setActiveStageId] = useState<number>(STORY_STAGES[0].id);
   const [paused, setPaused] = useState(false);
   const [transform, setTransform] = useState("");
+  const sceneHtml = useMemo(() => ({ __html: SCENE_MARKUP }), []);
 
   useEffect(() => {
     currentRef.current = current;
   }, [current]);
+
+  useEffect(() => {
+    pausedRef.current = paused;
+    if (!paused) {
+      lastFrameMsRef.current = null;
+    }
+  }, [paused]);
 
   const computeZoom = useCallback((h: Hotspot) => {
     const plane = planeRef.current;
     if (!plane) return "";
     const W = plane.clientWidth;
     const H = plane.clientHeight;
+    if (W <= 0 || H <= 0) return "";
     const s = h.z;
     const { left, top } = toViewportCoords(h);
     const px = (left / 100) * W;
@@ -66,18 +80,32 @@ export default function ProductDiagram() {
     return `translate(${tx}px,${ty}px) scale(${s})`;
   }, []);
 
-  const seekTo = useCallback((rawTime: number) => {
-    const svg = svgRef.current;
-    if (!svg?.setCurrentTime) return;
-    let t = rawTime;
-    if (t < 0) t = 0;
-    if (t >= STORY_DURATION_SECONDS) t = STORY_DURATION_SECONDS - 0.001;
-    try {
-      svg.setCurrentTime(t);
-    } catch {
-      // Ignore browsers without SMIL seek support
+  const getSvg = useCallback(() => {
+    if (!svgRef.current) {
+      svgRef.current = worldRef.current?.querySelector("svg") ?? null;
     }
+    return svgRef.current;
   }, []);
+
+  const seekTo = useCallback(
+    (rawTime: number) => {
+      let t = rawTime;
+      if (t < 0) t = 0;
+      if (t >= STORY_DURATION_SECONDS) t = STORY_DURATION_SECONDS - 0.001;
+      simTimeRef.current = t;
+      lastSvgTimeRef.current = t;
+      frozenSvgFramesRef.current = 0;
+
+      const svg = getSvg();
+      if (!svg?.setCurrentTime) return;
+      try {
+        svg.setCurrentTime(t);
+      } catch {
+        // Ignore browsers without SMIL seek support
+      }
+    },
+    [getSvg]
+  );
 
   const show = useCallback(
     (h: Hotspot) => {
@@ -100,12 +128,17 @@ export default function ProductDiagram() {
 
   const goToStageOffset = useCallback(
     (delta: -1 | 1) => {
-      const svg = svgRef.current;
-      let t = 0;
-      try {
-        t = (svg?.getCurrentTime?.() ?? 0) % STORY_DURATION_SECONDS;
-      } catch {
-        t = 0;
+      const svg = getSvg();
+      let t = simTimeRef.current;
+      if (svg?.getCurrentTime) {
+        try {
+          const svgT = svg.getCurrentTime() % STORY_DURATION_SECONDS;
+          if (Number.isFinite(svgT) && frozenSvgFramesRef.current < 10) {
+            t = svgT;
+          }
+        } catch {
+          // Use software clock fallback
+        }
       }
       const cur = getStageAtTime(t);
       const nextIndex =
@@ -121,12 +154,11 @@ export default function ProductDiagram() {
         }
       }
     },
-    [computeZoom, seekTo]
+    [computeZoom, getSvg, seekTo]
   );
 
   useEffect(() => {
-    const svg = worldRef.current?.querySelector("svg") ?? null;
-    svgRef.current = svg;
+    const svg = getSvg();
     if (!svg) return;
     try {
       svg.unpauseAnimations?.();
@@ -134,10 +166,10 @@ export default function ProductDiagram() {
     } catch {
       // Ignore browsers without SMIL timing controls
     }
-  }, []);
+  }, [getSvg]);
 
   useEffect(() => {
-    const svg = svgRef.current;
+    const svg = getSvg();
     if (!svg) return;
     try {
       if (paused) {
@@ -148,51 +180,77 @@ export default function ProductDiagram() {
     } catch {
       // Ignore browsers without SMIL timing controls
     }
-  }, [paused]);
+  }, [getSvg, paused]);
 
   useEffect(() => {
     let rafId = 0;
 
-    const tick = () => {
-      const svg = svgRef.current;
+    const tick = (nowMs: number) => {
+      const svg = getSvg();
+      const dt =
+        lastFrameMsRef.current !== null
+          ? Math.min(0.25, Math.max(0, (nowMs - lastFrameMsRef.current) / 1000))
+          : 0;
+      lastFrameMsRef.current = nowMs;
+
+      let t = simTimeRef.current;
+      let usedSmil = false;
+
       if (svg?.getCurrentTime) {
-        let t = 0;
         try {
-          t = svg.getCurrentTime();
+          const rawSvgT = svg.getCurrentTime();
+          if (Number.isFinite(rawSvgT)) {
+            const modSvgT = rawSvgT % STORY_DURATION_SECONDS;
+            if (lastSvgTimeRef.current !== null && Math.abs(modSvgT - lastSvgTimeRef.current) < 0.0001) {
+              frozenSvgFramesRef.current += 1;
+            } else {
+              frozenSvgFramesRef.current = 0;
+            }
+            lastSvgTimeRef.current = modSvgT;
+
+            // Use SMIL clock when actively advancing or paused; otherwise use rAF fallback
+            if (pausedRef.current || frozenSvgFramesRef.current < 10) {
+              t = modSvgT;
+              simTimeRef.current = t;
+              usedSmil = true;
+            }
+          }
         } catch {
-          t = 0;
+          // Fall back to software clock
         }
-        if (t >= STORY_DURATION_SECONDS) {
-          t %= STORY_DURATION_SECONDS;
+      }
+
+      if (!usedSmil && !pausedRef.current) {
+        t = (simTimeRef.current + dt) % STORY_DURATION_SECONDS;
+        simTimeRef.current = t;
+      }
+
+      const zoomed = currentRef.current;
+      if (zoomed) {
+        const zStage = STORY_STAGES[zoomed.id - 1];
+        if (zStage && (t >= zStage.end || t < zStage.start)) {
+          seekTo(zStage.start);
+          t = zStage.start;
         }
+      }
 
-        const zoomed = currentRef.current;
-        if (zoomed) {
-          const zStage = STORY_STAGES[zoomed.id - 1];
-          if (zStage && (t >= zStage.end || t < zStage.start)) {
-            seekTo(zStage.start);
-            t = zStage.start;
-          }
-        }
+      const cur = getStageAtTime(t);
+      const elapsed = Math.max(0, t - cur.start);
+      const span = Math.max(0.001, cur.end - cur.start);
+      const frac = Math.min(1, elapsed / span);
 
-        const cur = getStageAtTime(t);
-        const elapsed = Math.max(0, t - cur.start);
-        const span = Math.max(0.001, cur.end - cur.start);
-        const frac = Math.min(1, elapsed / span);
+      setActiveStageId((prev) => (prev === cur.id ? prev : cur.id));
 
-        setActiveStageId((prev) => (prev === cur.id ? prev : cur.id));
-
-        for (let i = 0; i < STORY_STAGES.length; i += 1) {
-          const fill = stepFillRefs.current[i];
-          if (!fill) continue;
-          const sid = STORY_STAGES[i].id;
-          if (sid < cur.id) {
-            fill.style.width = "100%";
-          } else if (sid === cur.id) {
-            fill.style.width = `${frac * 100}%`;
-          } else {
-            fill.style.width = "0%";
-          }
+      for (let i = 0; i < STORY_STAGES.length; i += 1) {
+        const fill = stepFillRefs.current[i];
+        if (!fill) continue;
+        const sid = STORY_STAGES[i].id;
+        if (sid < cur.id) {
+          fill.style.width = "100%";
+        } else if (sid === cur.id) {
+          fill.style.width = `${frac * 100}%`;
+        } else {
+          fill.style.width = "0%";
         }
       }
 
@@ -201,7 +259,7 @@ export default function ProductDiagram() {
 
     rafId = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(rafId);
-  }, [seekTo]);
+  }, [getSvg, seekTo]);
 
   useEffect(() => {
     if (current && pendingScrollRef.current) {
@@ -341,7 +399,7 @@ export default function ProductDiagram() {
             >
               <div
                 className={styles.svgHost}
-                dangerouslySetInnerHTML={{ __html: SCENE_MARKUP }}
+                dangerouslySetInnerHTML={sceneHtml}
               />
 
               {HOTSPOTS.map((h) => {
