@@ -25,52 +25,54 @@ export const aboutSectionContent = {
 };
 
 export const trustSectionContent = {
-  badge: "Why Choose Us",
-  heading: "The Standard Engineers and Procurement Teams Trust",
+  badge: "How We Work",
+  heading: "Practical Supply & Support Across Nepal",
   description:
-    "From component specification to delivery and after-sales support, we maintain the quality and reliability that industrial operations require.",
+    "From choosing a compatible system to post-purchase support, we focus on straightforward product guidance and dependable delivery.",
   trustPoints: [
     {
       iconKey: "badgeCheck" as const,
-      title: "Certified Components",
+      title: "Application Guidance",
       description:
-        "Every product in our catalog meets IEC, CE, UL, and RoHS standards. We only stock from verified manufacturers and authorized distributors.",
-      highlights: ["IEC 61131-3 compliant", "CE & UL certified", "RoHS compliant"],
+        "We help you select motors, barriers, shutters, and sensors matched to your gate dimensions and site requirements.",
+      highlights: [
+        "Residential and commercial options",
+        "New or existing entrances",
+        "Accessory and control pairing",
+      ],
     },
     {
       iconKey: "truck" as const,
-      title: "Reliable Supply Chain",
+      title: "Nationwide Delivery",
       description:
-        "Direct partnerships with tier-1 automation manufacturers ensure product authenticity, competitive pricing, and no counterfeit risk.",
-      highlights: ["Authorized distributor", "Original packaging", "Short lead times"],
+        "Based in Butwal, we supply entrance and home automation systems for projects across Nepal.",
+      highlights: [
+        "Supplied from Butwal",
+        "Delivery across Nepal",
+        "Direct Call or WhatsApp ordering",
+      ],
     },
     {
       iconKey: "headphones" as const,
       title: "Technical Support",
       description:
-        "Our team of certified automation engineers provides pre-sales specification support, wiring diagrams, and post-installation troubleshooting.",
-      highlights: ["Free pre-sales consultation", "Wiring & config support", "On-site commissioning"],
+        "Our team provides pre-sales product selection guidance, wiring advice, and post-purchase troubleshooting.",
+      highlights: [
+        "Pre-sales consultation",
+        "Wiring and configuration guidance",
+        "Installation support coordination",
+      ],
     },
     {
       iconKey: "shieldCheck" as const,
-      title: "Industrial-Grade Quality",
+      title: "Flexible System Control",
       description:
-        "Products are tested for industrial environments: wide temperature ranges, vibration resistance, IP65–IP68 ratings, and EMC shielding.",
-      highlights: ["IP65–IP68 rated", "Wide temp range", "EMC shielded"],
+        "Systems can be configured with remotes, push buttons, keypads, RFID readers, and safety sensors depending on your setup.",
+      highlights: [
+        "Remote and push-button control",
+        "Safety photocell integration",
+        "Manual override options",
+      ],
     },
-  ],
-  certifications: [
-    "ISO 9001:2015",
-    "CE Marking",
-    "UL Listed",
-    "RoHS II",
-    "ATEX Certified",
-    "IECEx",
-  ],
-  metrics: [
-    { value: "98.5%", label: "On-time delivery rate" },
-    { value: "< 24hr", label: "Technical query response" },
-    { value: "12 months", label: "Standard warranty" },
-    { value: "0.02%", label: "Product defect rate" },
   ],
 };

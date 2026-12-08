@@ -3,6 +3,28 @@ export type ProductFaq = {
   answer: string;
 };
 
+export type ProductModel = {
+  name: string;
+  note?: string;
+};
+
+export type ProductSpec = {
+  label: string;
+  value: string;
+};
+
+export type ProductComponent = {
+  name: string;
+  function: string;
+  image?: string;
+};
+
+export type ProductBrochure = {
+  url: string;
+  label?: string;
+  source: "manufacturer" | "own";
+};
+
 export type Product = {
   slug: string;
   image: string;
@@ -13,6 +35,12 @@ export type Product = {
   whyUse: string[];
   installation?: string[];
   faq?: ProductFaq[];
+  brandSlug?: string;
+  howItWorks?: string;
+  models?: ProductModel[];
+  specs?: ProductSpec[];
+  components?: ProductComponent[];
+  brochure?: ProductBrochure;
 };
 
 export const products: Product[] = [

@@ -7,9 +7,10 @@ import {
   HeadphonesIcon,
   BadgeCheck,
   CheckCircle2,
-  Award,
+  Building2,
 } from "lucide-react";
 import { trustSectionContent } from "@/lib/about";
+import { siteConfig } from "@/lib/site-config";
 
 const iconMap = {
   badgeCheck: BadgeCheck,
@@ -18,29 +19,42 @@ const iconMap = {
   shieldCheck: ShieldCheck,
 };
 
-const { badge, heading, description, trustPoints, certifications, metrics } =
-  trustSectionContent;
+const { badge, heading, description, trustPoints } = trustSectionContent;
 
 export default function TrustSection() {
+  const { company } = siteConfig;
+
+  const companyDetails: { label: string; value: string }[] = [
+    ...(company.legalName ? [{ label: "Legal Name", value: company.legalName }] : []),
+    ...(company.foundedYear
+      ? [{ label: "Founded", value: String(company.foundedYear) }]
+      : []),
+    {
+      label: "Address",
+      value: company.address || siteConfig.address.full,
+    },
+    ...(company.panNumber && company.showPanPublicly
+      ? [{ label: "PAN / Registration", value: company.panNumber }]
+      : []),
+    { label: "Coverage", value: siteConfig.coverage },
+    { label: "Phone", value: siteConfig.phoneDisplay },
+    { label: "Email", value: siteConfig.email },
+  ];
+
   return (
     <section id="trust" className="py-20 bg-white">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-
         {/* Header */}
         <div className="text-center max-w-2xl mx-auto mb-14">
           <div className="section-label mb-3 mx-auto w-fit">
-            <Award className="h-3 w-3" />
+            <Building2 className="h-3 w-3" />
             {badge}
           </div>
-          <h2 className="text-3xl font-bold text-slate-900">
-            {heading}
-          </h2>
-          <p className="text-slate-500 mt-3 text-sm leading-relaxed">
-            {description}
-          </p>
+          <h2 className="text-3xl font-bold text-slate-900">{heading}</h2>
+          <p className="text-slate-500 mt-3 text-sm leading-relaxed">{description}</p>
         </div>
 
-        {/* Trust points grid */}
+        {/* Support points grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-14">
           {trustPoints.map((point, i) => {
             const Icon = iconMap[point.iconKey];
@@ -73,35 +87,40 @@ export default function TrustSection() {
           })}
         </div>
 
-        {/* Metrics bar */}
-        <div className="bg-green-800 rounded-xl p-8 grid grid-cols-2 md:grid-cols-4 gap-6 mb-10">
-          {metrics.map((m) => (
-            <div key={m.label} className="text-center">
-              <div className="text-3xl font-extrabold text-white">{m.value}</div>
-              <div className="text-xs text-green-200 mt-1">{m.label}</div>
-            </div>
-          ))}
-        </div>
-
-        {/* Certifications */}
-        <div className="border border-slate-200 rounded-lg p-6">
-          <div className="flex items-center gap-2 mb-4">
-            <ShieldCheck className="h-4 w-4 text-green-700" />
+        {/* Neutral Company Profile driven by site-config.ts */}
+        <div className="border border-slate-200 rounded-xl p-6 sm:p-8 bg-slate-50/70">
+          <div className="flex items-center gap-2 mb-5">
+            <Building2 className="h-4 w-4 text-green-700" />
             <span className="text-xs font-bold text-slate-700 uppercase tracking-widest">
-              Certifications & Standards
+              Company Information
             </span>
           </div>
-          <div className="flex flex-wrap gap-3">
-            {certifications.map((cert) => (
-              <span
-                key={cert}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-slate-200 bg-slate-50 text-slate-600 text-xs font-semibold rounded"
+          <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            {companyDetails.map((item) => (
+              <div
+                key={item.label}
+                className="rounded-lg border border-slate-200 bg-white px-4 py-3.5"
               >
-                <BadgeCheck className="h-3.5 w-3.5 text-green-600" />
-                {cert}
-              </span>
+                <dt className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  {item.label}
+                </dt>
+                <dd className="mt-1 text-sm font-semibold text-slate-800 break-words">
+                  {item.value}
+                </dd>
+              </div>
             ))}
-          </div>
+          </dl>
+
+          {company.warrantyText ? (
+            <div className="mt-5 rounded-lg border border-slate-200 bg-white px-4 py-3.5">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                Warranty Information
+              </p>
+              <p className="mt-1 text-sm text-slate-600 leading-relaxed">
+                {company.warrantyText}
+              </p>
+            </div>
+          ) : null}
         </div>
       </div>
     </section>

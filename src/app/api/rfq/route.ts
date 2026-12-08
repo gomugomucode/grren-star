@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import prisma from "@/lib/prisma";
-import { sendRfqNotification } from "@/lib/mail";
+import {
+  isDatabaseConfigured,
+  isSmtpConfigured,
+  sendRfqNotification,
+} from "@/lib/mail";
 
 const RfqSchema = z.object({
   name: z.string().min(2, { message: "Name must be at least 2 characters." }),
@@ -27,6 +31,20 @@ export async function POST(request: Request) {
 
     const { name, company, email, phone, productInterest, quantity, message } =
       validation.data;
+
+    if (!isDatabaseConfigured() && !isSmtpConfigured()) {
+      console.error(
+        "[/api/rfq] Neither DATABASE_URL nor SMTP is configured; RFQ submission rejected."
+      );
+      return NextResponse.json(
+        {
+          success: false,
+          message:
+            "RFQ submission is temporarily unavailable because storage and email notifications are not configured. Please call or WhatsApp us directly.",
+        },
+        { status: 503 }
+      );
+    }
 
     // Send notification email to admin
     const emailResult = await sendRfqNotification({

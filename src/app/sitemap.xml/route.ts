@@ -1,14 +1,19 @@
 import { NextResponse } from "next/server";
+import { brands } from "@/data/brands";
+import { products } from "@/lib/products";
+import { servicePages } from "@/lib/services";
 import { siteConfig } from "@/lib/site-config";
 
 const routes = [
   "/",
+  "/about",
+  "/contact",
+  "/products",
+  ...products.map((product) => `/products/${product.slug}`),
+  "/brands",
+  ...brands.map((brand) => `/brands/${brand.slug}`),
   "/services",
-  "/services/entrance-automation-nepal",
-  "/services/gate-automation-nepal",
-  "/services/boom-barrier-nepal",
-  "/services/sliding-gate-motor-nepal",
-  "/services/home-automation-nepal",
+  ...servicePages.map((service) => `/services/${service.slug}`),
 ];
 
 export function GET() {

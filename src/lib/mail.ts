@@ -11,6 +11,25 @@ interface SendRfqNotificationParams {
   message: string;
 }
 
+export function isSmtpConfigured(): boolean {
+  const host = process.env.SMTP_HOST?.trim();
+  const user = process.env.SMTP_USER?.trim();
+  const pass = process.env.SMTP_PASS?.trim();
+
+  return Boolean(
+    host &&
+      host !== "smtp.mailtrap.io" &&
+      user &&
+      user !== "placeholder_user" &&
+      pass &&
+      pass !== "placeholder_password"
+  );
+}
+
+export function isDatabaseConfigured(): boolean {
+  return Boolean(process.env.DATABASE_URL?.trim());
+}
+
 export async function sendRfqNotification({
   name, company, email, phone, productInterest, quantity, message,
 }: SendRfqNotificationParams) {
@@ -20,10 +39,7 @@ export async function sendRfqNotification({
   const pass = process.env.SMTP_PASS;
   const adminEmail = process.env.ADMIN_EMAIL || "admin@apexautomation.com";
 
-  const isSMTPConfigured =
-    host && host !== "smtp.mailtrap.io" &&
-    user && user !== "placeholder_user" &&
-    pass && pass !== "placeholder_password";
+  const hasSmtp = isSmtpConfigured();
 
   const emailBodyHTML = `
     <div style="font-family: Arial, sans-serif; max-width: 640px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 6px; overflow: hidden;">
@@ -47,7 +63,7 @@ export async function sendRfqNotification({
     </div>
   `;
 
-  if (isSMTPConfigured) {
+  if (hasSmtp) {
     try {
       const transporter = nodemailer.createTransport({ host, port, auth: { user, pass } });
       await transporter.sendMail({
@@ -99,15 +115,7 @@ export async function sendLeadNotification({
   const pass = process.env.SMTP_PASS;
   const adminEmail = process.env.ADMIN_EMAIL || siteConfig.email;
 
-  const isSMTPConfigured =
-    host &&
-    host !== "smtp.mailtrap.io" &&
-    user &&
-    user !== "placeholder_user" &&
-    pass &&
-    pass !== "placeholder_password";
-
-  if (isSMTPConfigured) {
+  if (isSmtpConfigured()) {
     try {
       const transporter = nodemailer.createTransport({ host, port, auth: { user, pass } });
       await transporter.sendMail({

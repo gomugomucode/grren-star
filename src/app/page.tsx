@@ -4,6 +4,7 @@ import Hero from "@/components/Hero";
 import ProductDiagram from "@/components/home/ProductDiagram";
 
 import AboutSection from "@/components/AboutSection";
+import BrandsStrip from "@/components/BrandsStrip";
 import Products from "@/components/Products";
 import ContactCTA from "@/components/ContactCTA";
 import Footer from "@/components/Footer";
@@ -98,6 +99,7 @@ export default function Home() {
         <Hero />
         <ProductDiagram />
         <Products limit={3} />
+        <BrandsStrip />
         <AboutSection />
         <ContactCTA />
       </main>

@@ -1,3 +1,12 @@
+export type CompanyDetails = {
+  legalName?: string;
+  foundedYear?: number;
+  panNumber?: string;
+  showPanPublicly?: boolean;
+  address?: string;
+  warrantyText?: string;
+};
+
 export const siteConfig = {
   name: "Greenstar Suppliers",
   shortName: "Greenstar",
@@ -17,6 +26,7 @@ export const siteConfig = {
     country: "Nepal",
     full: "Butwal, Nepal",
   },
+  company: {} as CompanyDetails,
   coverage: "Nepal",
   businessHours: "Sun–Fri: 9:00 AM – 6:00 PM NPT",
   whatsappOrderMessage:

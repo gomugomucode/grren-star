@@ -3,6 +3,7 @@ import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import PageHeader from "@/components/PageHeader";
 import AboutSection from "@/components/AboutSection";
+import BrandsStrip from "@/components/BrandsStrip";
 import TrustSection from "@/components/TrustSection";
 import { aboutPageContent } from "@/lib/about";
 import { siteConfig } from "@/lib/site-config";
@@ -24,6 +25,7 @@ export default function AboutPage() {
         />
 
         <AboutSection />
+        <BrandsStrip />
         <TrustSection />
       </main>
 

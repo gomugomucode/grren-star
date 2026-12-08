@@ -58,10 +58,27 @@ export function flattenProductDocument(product: Product): KnowledgeDocument {
   const overviewParts = [
     ensureSentenceEnding(product.description),
     ensureSentenceEnding(product.details),
+    ...(product.howItWorks ? [ensureSentenceEnding(product.howItWorks)] : []),
   ].filter(Boolean);
   const overview = overviewParts.join(" ");
 
   const sections: KnowledgeSection[] = [];
+
+  if (product.components && product.components.length > 0) {
+    sections.push({
+      heading: "Key components",
+      items: product.components.map(
+        (component) => `${component.name}: ${ensureSentenceEnding(component.function)}`
+      ),
+    });
+  }
+
+  if (product.specs && product.specs.length > 0) {
+    sections.push({
+      heading: "Specifications",
+      items: product.specs.map((spec) => `${spec.label}: ${spec.value}`),
+    });
+  }
 
   const howToUse = cleanItems(product.howToUse);
   if (howToUse.length > 0) {
@@ -139,16 +156,25 @@ export function flattenServiceDocument(
 }
 
 export function buildCompanyInfoDocument(): KnowledgeDocument {
+  const { company } = siteConfig;
   const overview = `${ensureSentenceEnding(`${siteConfig.name} (${siteConfig.tagline})`)} ${ensureSentenceEnding(siteConfig.description)}`;
+  const companyItems = [
+    ...(company.legalName ? [`Legal name: ${company.legalName}.`] : []),
+    ...(company.foundedYear ? [`Founded: ${company.foundedYear}.`] : []),
+    `Location and address: ${company.address || `${siteConfig.address.full}, ${siteConfig.address.region}, ${siteConfig.address.country}`}.`,
+    ...(company.panNumber && company.showPanPublicly
+      ? [`PAN / Registration: ${company.panNumber}.`]
+      : []),
+    ...(company.warrantyText ? [`Warranty: ${company.warrantyText}`] : []),
+    `Service coverage: ${siteConfig.coverage}.`,
+    `Email: ${siteConfig.email}.`,
+    `Phone: ${siteConfig.phoneDisplay}.`,
+  ];
+
   const sections: KnowledgeSection[] = [
     {
       heading: "Company Details",
-      items: [
-        `Location and address: ${siteConfig.address.full}, ${siteConfig.address.region}, ${siteConfig.address.country}.`,
-        `Service coverage: ${siteConfig.coverage}.`,
-        `Email: ${siteConfig.email}.`,
-        `Phone: ${siteConfig.phoneDisplay}.`,
-      ],
+      items: companyItems,
     },
   ];
 
@@ -184,10 +210,6 @@ export function buildAboutDocument(): KnowledgeDocument {
         ...trustSectionContent.trustPoints.map(
           (point) =>
             `${ensureSentenceEnding(point.title)} ${ensureSentenceEnding(point.description)} ${point.highlights.join(", ")}.`
-        ),
-        `Standards: ${trustSectionContent.certifications.join(", ")}.`,
-        ...trustSectionContent.metrics.map(
-          (metric) => `${metric.label}: ${metric.value}`
         ),
       ],
     },

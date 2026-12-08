@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import prisma from "@/lib/prisma";
-import { sendLeadNotification } from "@/lib/mail";
+import {
+  isDatabaseConfigured,
+  isSmtpConfigured,
+  sendLeadNotification,
+} from "@/lib/mail";
 
 // Schema for input validation
 const LeadSchema = z.object({
@@ -32,6 +36,20 @@ export async function POST(request: Request) {
     }
 
     const { name, email, phone, businessType, message } = validation.data;
+
+    if (!isDatabaseConfigured() && !isSmtpConfigured()) {
+      console.error(
+        "[/api/leads] Neither DATABASE_URL nor SMTP is configured; lead submission rejected."
+      );
+      return NextResponse.json(
+        {
+          success: false,
+          message:
+            "Enquiry submission is temporarily unavailable because storage and email notifications are not configured. Please call or WhatsApp us directly.",
+        },
+        { status: 503 }
+      );
+    }
 
     // Send email alert to admin
     const emailResult = await sendLeadNotification({

@@ -7,6 +7,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [2026-12-08]
 
 ### Changed
+- Removed unverified certifications/metrics claims from About (`src/lib/about.ts`, `src/components/TrustSection.tsx`, `src/lib/chatbot/knowledge.ts`) and added optional `company` metadata fields (`CompanyDetails`) in `src/lib/site-config.ts`.
+- Added `src/data/brands.ts` (Ditec and Omkar seeded with safe `reseller` defaults and non-redistributable logo/brochure flags), `/brands` (`src/app/brands/page.tsx`), `/brands/[slug]` (`src/app/brands/[slug]/page.tsx`), reusable `<BrandsStrip />` (`src/components/BrandsStrip.tsx`) on the home and About pages, and dynamic `/brands`, `/brands/[slug]`, and `/products/[slug]` routes in `src/app/sitemap.xml/route.ts`.
+- Extended `Product` in `src/lib/products.ts` with optional `brandSlug`, `howItWorks`, `models`, `specs`, `components`, and `brochure` fields, and updated `src/app/products/[slug]/page.tsx` to render those sections conditionally plus `schema.org` `Product` JSON-LD.
+- Added `isDatabaseConfigured` and `isSmtpConfigured` checks in `src/lib/mail.ts`, returning HTTP `503` with a server error log from `/api/leads` and `/api/rfq` when neither database nor SMTP is configured.
+- Moved stray prototype files (`index.html`, `Greenstar Suppliers_ automation across your site.html`, `greenstar-scene.svg`) into `docs/prototype/`.
 - Configured `turbopack.root` in `next.config.ts` so Next.js resolves this project directory instead of parent lockfiles.
 - Upgraded the homepage `Interactive Site View` (`src/components/home/scene-markup.ts`, `src/data/hotspots.ts`, `src/components/home/ProductDiagram.tsx`, and `src/components/home/ProductDiagram.module.css`) from `greenstar.html` with an 84-second synchronized 12-stage SMIL workflow, live stage caption, 12-segment progress/seek timeline bar, Previous/Pause/Next transport controls, active pin highlighting, and per-stage zoom loop.
 

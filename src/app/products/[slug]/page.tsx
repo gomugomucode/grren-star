@@ -11,9 +11,13 @@ import {
   Truck,
   ArrowLeft,
   ChevronRight,
+  ExternalLink,
+  FileDown,
+  Tag,
 } from "lucide-react";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
+import { getBrandBySlug } from "@/data/brands";
 import { getProductBySlug, products } from "@/lib/products";
 import { getTelLink, getWhatsAppLink, siteConfig } from "@/lib/site-config";
 
@@ -67,7 +71,26 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
     notFound();
   }
 
+  const brand = product.brandSlug ? getBrandBySlug(product.brandSlug) : undefined;
   const whatsappMessage = `Hello ${siteConfig.name}, I want to know more about ${product.title}. Please share price, availability, and installation details.`;
+  const brochureLabel = product.brochure?.label ?? "Download brochure";
+  const isManufacturerBrochure = product.brochure?.source === "manufacturer";
+  const productJsonLd = {
+    "@context": "https://schema.org",
+    "@type": "Product",
+    name: product.title,
+    description: product.description,
+    image: new URL(product.image, siteConfig.siteUrl).toString(),
+    url: new URL(`/products/${product.slug}`, siteConfig.siteUrl).toString(),
+    ...(brand
+      ? {
+          brand: {
+            "@type": "Brand",
+            name: brand.name,
+          },
+        }
+      : {}),
+  };
 
   return (
     <div className="flex min-h-screen flex-col bg-white text-slate-900 font-sans">
@@ -80,7 +103,7 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
           
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 relative z-10">
             {/* Breadcrumb */}
-            <nav className="flex items-center gap-2 text-sm font-medium text-slate-500 mb-8">
+            <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-sm font-medium text-slate-500 mb-8">
               <Link href="/" className="hover:text-green-700 transition-colors">Home</Link>
               <ChevronRight className="h-3 w-3" />
               <Link href="/products" className="hover:text-green-700 transition-colors">Products</Link>
@@ -101,14 +124,41 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
               </div>
 
               <div>
-                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-green-50 border border-green-100 text-xs font-bold text-green-700 mb-4 uppercase tracking-widest">
-                  Product Guide
+                <div className="flex flex-wrap items-center gap-2.5 mb-4">
+                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-green-50 border border-green-100 text-xs font-bold text-green-700 uppercase tracking-widest">
+                    Product Guide
+                  </div>
+                  {brand ? (
+                    <Link
+                      href={`/brands/${brand.slug}`}
+                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-slate-200 hover:border-green-600 text-xs font-bold text-slate-800 hover:text-green-700 transition-colors"
+                    >
+                      <Tag className="h-3.5 w-3.5 text-green-700" />
+                      {brand.name}
+                    </Link>
+                  ) : null}
                 </div>
                 <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight text-slate-900 leading-tight">
                   {product.title}
                 </h1>
                 <p className="mt-5 text-base sm:text-lg leading-relaxed text-slate-600 font-light">{product.description}</p>
                 <p className="mt-3 text-sm sm:text-base leading-relaxed text-slate-500 font-light">{product.details}</p>
+
+                {product.brochure ? (
+                  <div className="mt-6">
+                    <a
+                      href={product.brochure.url}
+                      target={isManufacturerBrochure ? "_blank" : undefined}
+                      rel={isManufacturerBrochure ? "noopener noreferrer" : undefined}
+                      download={isManufacturerBrochure ? undefined : true}
+                      className="inline-flex items-center gap-2 rounded-xl bg-slate-900 hover:bg-green-700 px-5 py-3 text-sm font-semibold text-white transition-colors"
+                    >
+                      <FileDown className="h-4 w-4" />
+                      {brochureLabel}
+                      {isManufacturerBrochure ? <ExternalLink className="h-3.5 w-3.5" /> : null}
+                    </a>
+                  </div>
+                ) : null}
 
                 <div className="mt-8 grid grid-cols-3 gap-3">
                   {[
@@ -155,6 +205,112 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
             </div>
           </div>
         </section>
+
+        {product.howItWorks ? (
+          <section className="border-t border-slate-100 py-14 lg:py-16">
+            <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+              <div className="max-w-3xl">
+                <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
+                  How it works
+                </h2>
+                <p className="mt-4 text-sm sm:text-base leading-relaxed text-slate-600">
+                  {product.howItWorks}
+                </p>
+              </div>
+            </div>
+          </section>
+        ) : null}
+
+        {product.components && product.components.length > 0 ? (
+          <section className="border-t border-slate-100 bg-slate-50/70 py-14 lg:py-16">
+            <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+              <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 mb-8">
+                Key components
+              </h2>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                {product.components.map((component) => (
+                  <article
+                    key={component.name}
+                    className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
+                  >
+                    {component.image ? (
+                      <div className="relative aspect-[16/10] mb-4 overflow-hidden rounded-xl bg-slate-100">
+                        <Image
+                          src={component.image}
+                          alt={`${component.name} for ${product.title}`}
+                          fill
+                          className="object-cover"
+                          sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                        />
+                      </div>
+                    ) : null}
+                    <h3 className="text-base font-bold text-slate-900">{component.name}</h3>
+                    <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
+                      {component.function}
+                    </p>
+                  </article>
+                ))}
+              </div>
+            </div>
+          </section>
+        ) : null}
+
+        {product.models && product.models.length > 0 ? (
+          <section className="border-t border-slate-100 py-14 lg:py-16">
+            <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+              <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 mb-6">
+                Available models
+              </h2>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                {product.models.map((model) => (
+                  <div
+                    key={model.name}
+                    className="rounded-xl border border-slate-200 bg-white p-4"
+                  >
+                    <h3 className="text-sm font-bold text-slate-900">{model.name}</h3>
+                    {model.note ? (
+                      <p className="mt-1 text-xs leading-relaxed text-slate-600">{model.note}</p>
+                    ) : null}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </section>
+        ) : null}
+
+        {product.specs && product.specs.length > 0 ? (
+          <section className="border-t border-slate-100 py-14 lg:py-16">
+            <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+              <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 mb-6">
+                Specifications
+              </h2>
+              <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
+                <table className="w-full text-left border-collapse">
+                  <thead className="bg-slate-50 border-b border-slate-200">
+                    <tr>
+                      <th scope="col" className="px-5 py-3.5 text-xs font-bold uppercase tracking-wider text-slate-600">
+                        Specification
+                      </th>
+                      <th scope="col" className="px-5 py-3.5 text-xs font-bold uppercase tracking-wider text-slate-600">
+                        Details
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200">
+                    {product.specs.map((spec) => (
+                      <tr key={spec.label}>
+                        <th scope="row" className="px-5 py-3.5 text-sm font-semibold text-slate-900">
+                          {spec.label}
+                        </th>
+                        <td className="px-5 py-3.5 text-sm text-slate-600">{spec.value}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+        ) : null}
 
         {/* How to use / Why use it */}
         <section className="bg-slate-50 py-14 lg:py-20">
@@ -257,6 +413,10 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
       </main>
 
       <Footer />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(productJsonLd) }}
+      />
     </div>
   );
 }
