@@ -2,8 +2,16 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Pause, Play } from "lucide-react";
-import { HOTSPOTS, ZONES, type Hotspot, type ZoneFilter } from "@/data/hotspots";
+import { ArrowRight, ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
+import {
+  HOTSPOTS,
+  STORY_DURATION_SECONDS,
+  STORY_STAGES,
+  ZONES,
+  type Hotspot,
+  type StoryStage,
+  type ZoneFilter,
+} from "@/data/hotspots";
 import { SCENE_MARKUP } from "@/components/home/scene-markup";
 import styles from "@/components/home/ProductDiagram.module.css";
 
@@ -16,17 +24,33 @@ function toViewportCoords(h: Hotspot) {
   };
 }
 
+function getStageAtTime(t: number): StoryStage {
+  for (const stage of STORY_STAGES) {
+    if (t >= stage.start && t < stage.end) {
+      return stage;
+    }
+  }
+  return STORY_STAGES[STORY_STAGES.length - 1];
+}
+
 export default function ProductDiagram() {
   const planeRef = useRef<HTMLDivElement>(null);
   const worldRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);
+  const stepFillRefs = useRef<(HTMLSpanElement | null)[]>([]);
   const pendingScrollRef = useRef(false);
+  const currentRef = useRef<Hotspot | null>(null);
 
   const [current, setCurrent] = useState<Hotspot | null>(null);
   const [activeZone, setActiveZone] = useState<ZoneFilter>("all");
+  const [activeStageId, setActiveStageId] = useState<number>(STORY_STAGES[0].id);
   const [paused, setPaused] = useState(false);
   const [transform, setTransform] = useState("");
+
+  useEffect(() => {
+    currentRef.current = current;
+  }, [current]);
 
   const computeZoom = useCallback((h: Hotspot) => {
     const plane = planeRef.current;
@@ -42,12 +66,30 @@ export default function ProductDiagram() {
     return `translate(${tx}px,${ty}px) scale(${s})`;
   }, []);
 
+  const seekTo = useCallback((rawTime: number) => {
+    const svg = svgRef.current;
+    if (!svg?.setCurrentTime) return;
+    let t = rawTime;
+    if (t < 0) t = 0;
+    if (t >= STORY_DURATION_SECONDS) t = STORY_DURATION_SECONDS - 0.001;
+    try {
+      svg.setCurrentTime(t);
+    } catch {
+      // Ignore browsers without SMIL seek support
+    }
+  }, []);
+
   const show = useCallback(
     (h: Hotspot) => {
+      const stage = STORY_STAGES.find((item) => item.id === h.id);
+      if (stage) {
+        seekTo(stage.start);
+        setActiveStageId(stage.id);
+      }
       setCurrent(h);
       setTransform(computeZoom(h));
     },
-    [computeZoom]
+    [computeZoom, seekTo]
   );
 
   const hide = useCallback(() => {
@@ -56,28 +98,110 @@ export default function ProductDiagram() {
     setTransform("");
   }, []);
 
+  const goToStageOffset = useCallback(
+    (delta: -1 | 1) => {
+      const svg = svgRef.current;
+      let t = 0;
+      try {
+        t = (svg?.getCurrentTime?.() ?? 0) % STORY_DURATION_SECONDS;
+      } catch {
+        t = 0;
+      }
+      const cur = getStageAtTime(t);
+      const nextIndex =
+        (cur.id - 1 + delta + STORY_STAGES.length) % STORY_STAGES.length;
+      const target = STORY_STAGES[nextIndex];
+      seekTo(target.start);
+      setActiveStageId(target.id);
+      if (currentRef.current) {
+        const hotspot = HOTSPOTS.find((h) => h.id === target.id);
+        if (hotspot) {
+          setCurrent(hotspot);
+          setTransform(computeZoom(hotspot));
+        }
+      }
+    },
+    [computeZoom, seekTo]
+  );
+
   useEffect(() => {
     const svg = worldRef.current?.querySelector("svg") ?? null;
     svgRef.current = svg;
-    if (svg) {
-      try {
-        svg.unpauseAnimations?.();
-        svg.setCurrentTime?.(0);
-      } catch {
-        // Ignore browsers without SMIL timing controls
-      }
+    if (!svg) return;
+    try {
+      svg.unpauseAnimations?.();
+      svg.setCurrentTime?.(0);
+    } catch {
+      // Ignore browsers without SMIL timing controls
     }
   }, []);
 
   useEffect(() => {
     const svg = svgRef.current;
     if (!svg) return;
-    if (paused) {
-      svg.pauseAnimations?.();
-    } else {
-      svg.unpauseAnimations?.();
+    try {
+      if (paused) {
+        svg.pauseAnimations?.();
+      } else {
+        svg.unpauseAnimations?.();
+      }
+    } catch {
+      // Ignore browsers without SMIL timing controls
     }
   }, [paused]);
+
+  useEffect(() => {
+    let rafId = 0;
+
+    const tick = () => {
+      const svg = svgRef.current;
+      if (svg?.getCurrentTime) {
+        let t = 0;
+        try {
+          t = svg.getCurrentTime();
+        } catch {
+          t = 0;
+        }
+        if (t >= STORY_DURATION_SECONDS) {
+          t %= STORY_DURATION_SECONDS;
+        }
+
+        const zoomed = currentRef.current;
+        if (zoomed) {
+          const zStage = STORY_STAGES[zoomed.id - 1];
+          if (zStage && (t >= zStage.end || t < zStage.start)) {
+            seekTo(zStage.start);
+            t = zStage.start;
+          }
+        }
+
+        const cur = getStageAtTime(t);
+        const elapsed = Math.max(0, t - cur.start);
+        const span = Math.max(0.001, cur.end - cur.start);
+        const frac = Math.min(1, elapsed / span);
+
+        setActiveStageId((prev) => (prev === cur.id ? prev : cur.id));
+
+        for (let i = 0; i < STORY_STAGES.length; i += 1) {
+          const fill = stepFillRefs.current[i];
+          if (!fill) continue;
+          const sid = STORY_STAGES[i].id;
+          if (sid < cur.id) {
+            fill.style.width = "100%";
+          } else if (sid === cur.id) {
+            fill.style.width = `${frac * 100}%`;
+          } else {
+            fill.style.width = "0%";
+          }
+        }
+      }
+
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [seekTo]);
 
   useEffect(() => {
     if (current && pendingScrollRef.current) {
@@ -88,20 +212,48 @@ export default function ProductDiagram() {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") hide();
+      if (e.key === "Escape") {
+        hide();
+        return;
+      }
+
+      const target = e.target;
+      if (
+        target instanceof HTMLElement &&
+        (target.isContentEditable ||
+          /^(INPUT|TEXTAREA|SELECT|BUTTON|A)$/.test(target.tagName))
+      ) {
+        return;
+      }
+
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        goToStageOffset(-1);
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        goToStageOffset(1);
+      } else if (e.key === " ") {
+        e.preventDefault();
+        setPaused((p) => !p);
+      }
     };
+
     const onResize = () => {
       if (current) {
         setTransform(computeZoom(current));
       }
     };
+
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("resize", onResize);
     return () => {
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("resize", onResize);
     };
-  }, [current, computeZoom, hide]);
+  }, [current, computeZoom, goToStageOffset, hide]);
+
+  const activeStage =
+    STORY_STAGES.find((stage) => stage.id === activeStageId) ?? STORY_STAGES[0];
 
   return (
     <section
@@ -120,7 +272,7 @@ export default function ProductDiagram() {
             Automation for every entry point
           </h2>
           <p className="text-sm sm:text-lg text-slate-500 mt-2 sm:mt-4 font-light max-w-xl">
-            Every system runs the way it does on site. Hover a point for its name, then select it to see how it works up close.
+            Watch all 12 systems run across an 84-second site workflow. Hover any point for its name, or select a step to inspect it up close.
           </p>
         </div>
 
@@ -194,6 +346,7 @@ export default function ProductDiagram() {
 
               {HOTSPOTS.map((h) => {
                 const isDim = activeZone !== "all" && h.zone !== activeZone;
+                const isStageActive = activeStageId === h.id && !current;
                 const { left, top } = toViewportCoords(h);
                 return (
                   <button
@@ -208,7 +361,7 @@ export default function ProductDiagram() {
                     data-name={h.title}
                     className={`${styles.pin} hidden sm:block interactive ${
                       isDim ? styles.pinDim : ""
-                    }`}
+                    } ${isStageActive ? styles.pinActive : ""}`}
                   >
                     <b>{h.id}</b>
                   </button>
@@ -224,27 +377,116 @@ export default function ProductDiagram() {
             aria-label="Select a product"
           >
             {HOTSPOTS.map((h) => {
-              const isActive = current?.id === h.id;
+              const isSelected = current?.id === h.id;
+              const isStageActive = !current && activeStageId === h.id;
               const isDim = activeZone !== "all" && h.zone !== activeZone;
               return (
                 <button
                   key={h.id}
                   type="button"
-                  aria-pressed={isActive}
+                  aria-pressed={isSelected}
                   onClick={() => {
                     pendingScrollRef.current = true;
                     show(h);
                   }}
                   className={`interactive snap-start shrink-0 min-h-[44px] px-3.5 py-2 rounded-full border text-sm font-medium whitespace-nowrap transition-colors ${
-                    isActive
+                    isSelected || isStageActive
                       ? "bg-[#15803d] border-[#15803d] text-white shadow-xs"
                       : "bg-white border-[#CBD8CD] text-slate-900 hover:bg-[#E3EBE4]"
-                  } ${isDim && !isActive ? "opacity-45" : ""}`}
+                  } ${isDim && !isSelected ? "opacity-45" : ""}`}
                 >
                   {`${h.id} ${h.title}`}
                 </button>
               );
             })}
+          </div>
+
+          {/* Story Playback Caption, 12-Step Timeline & Transport Controls */}
+          <div className="mt-4 space-y-2.5">
+            <p
+              aria-live="polite"
+              className="text-center text-xs sm:text-sm text-slate-700 font-medium min-h-[20px]"
+            >
+              <span className="font-bold text-green-700 mr-1.5">
+                {`${activeStage.id} / ${STORY_STAGES.length}`}
+              </span>
+              <span>{`${activeStage.title}: ${activeStage.caption}`}</span>
+            </p>
+
+            <div
+              className="flex gap-1"
+              role="group"
+              aria-label="Workflow timeline stages"
+            >
+              {STORY_STAGES.map((stage, index) => {
+                const isDone = stage.id < activeStageId;
+                return (
+                  <button
+                    key={stage.id}
+                    type="button"
+                    title={`${stage.id}. ${stage.title}`}
+                    aria-label={`Jump to stage ${stage.id}: ${stage.title}`}
+                    onClick={() => {
+                      seekTo(stage.start);
+                      setActiveStageId(stage.id);
+                      if (current) {
+                        const hotspot = HOTSPOTS.find((h) => h.id === stage.id);
+                        if (hotspot) {
+                          setCurrent(hotspot);
+                          setTransform(computeZoom(hotspot));
+                        }
+                      }
+                    }}
+                    className="interactive relative flex-1 h-2 rounded-full bg-[#E3EBE4] border border-[#CBD8CD] overflow-hidden p-0 cursor-pointer"
+                  >
+                    <span
+                      ref={(el) => {
+                        stepFillRefs.current[index] = el;
+                      }}
+                      style={{ width: isDone ? "100%" : "0%" }}
+                      className="block h-full bg-[#15803d] transition-[width] duration-100 ease-linear"
+                    />
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex items-center justify-center gap-3 pt-0.5">
+              <button
+                type="button"
+                onClick={() => goToStageOffset(-1)}
+                className="interactive inline-flex items-center gap-1 text-xs sm:text-sm font-medium px-3.5 py-1.5 rounded-lg border border-[#CBD8CD] bg-[#E3EBE4] text-slate-900 hover:bg-[#15803d] hover:text-white hover:border-[#15803d] transition-colors"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" />
+                Previous
+              </button>
+              <button
+                type="button"
+                aria-pressed={paused}
+                onClick={() => setPaused((p) => !p)}
+                className="interactive inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium px-4 py-1.5 rounded-lg border border-[#CBD8CD] bg-[#E3EBE4] text-slate-900 hover:bg-[#15803d] hover:text-white hover:border-[#15803d] transition-colors"
+              >
+                {paused ? (
+                  <>
+                    <Play className="h-3.5 w-3.5" />
+                    Play
+                  </>
+                ) : (
+                  <>
+                    <Pause className="h-3.5 w-3.5" />
+                    Pause
+                  </>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => goToStageOffset(1)}
+                className="interactive inline-flex items-center gap-1 text-xs sm:text-sm font-medium px-3.5 py-1.5 rounded-lg border border-[#CBD8CD] bg-[#E3EBE4] text-slate-900 hover:bg-[#15803d] hover:text-white hover:border-[#15803d] transition-colors"
+              >
+                Next
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
           </div>
 
           {current && (

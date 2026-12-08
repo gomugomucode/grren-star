@@ -98,6 +98,17 @@
   transform: scale(1.15);
 }
 
+.pinActive b {
+  background: #d9604f;
+  border-color: #ffe08a;
+  transform: scale(1.25);
+  box-shadow: 0 0 16px rgba(217, 96, 79, 0.55);
+}
+
+.pinActive::before {
+  background: #d9604f;
+}
+
 .pin:focus-visible {
   outline: 3px solid #0b63ce;
   outline-offset: 3px;

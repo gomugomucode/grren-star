@@ -4,6 +4,11 @@ All notable changes to the Greenstar Suppliers web application are documented in
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2026-12-08]
+
+### Changed
+- Upgraded the homepage `Interactive Site View` (`src/components/home/scene-markup.ts`, `src/data/hotspots.ts`, `src/components/home/ProductDiagram.tsx`, and `src/components/home/ProductDiagram.module.css`) from `greenstar.html` with an 84-second synchronized 12-stage SMIL workflow, live stage caption, 12-segment progress/seek timeline bar, Previous/Pause/Next transport controls, active pin highlighting, and per-stage zoom loop.
+
 ## [2026-12-07]
 
 ### Changed
