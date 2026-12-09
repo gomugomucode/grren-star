@@ -131,7 +131,8 @@ export default async function BrandDetailPage({ params }: BrandPageProps) {
                     alt={`${brandDisplayName} logo`}
                     width={140}
                     height={52}
-                    className="h-12 w-auto object-contain"
+                    style={{ width: "auto" }}
+                    className="h-12 object-contain"
                   />
                 ) : null}
                 <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight text-slate-900">

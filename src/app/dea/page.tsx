@@ -75,7 +75,8 @@ export default function DeaPage() {
                       alt={deaData.logo.alt}
                       width={110}
                       height={64}
-                      className="h-11 w-auto object-contain"
+                      style={{ width: "auto" }}
+                      className="h-11 object-contain"
                     />
                   </div>
                   <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-green-50 border border-green-200 text-xs font-bold text-green-800 uppercase tracking-widest">

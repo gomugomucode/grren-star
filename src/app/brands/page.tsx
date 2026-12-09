@@ -58,7 +58,8 @@ export default function BrandsPage() {
                               alt={`${brandDisplayName} logo`}
                               width={112}
                               height={40}
-                              className="h-10 w-auto object-contain"
+                              style={{ width: "auto" }}
+                              className="h-10 object-contain"
                             />
                           ) : null}
                           <h2 className="text-2xl font-bold text-slate-900">

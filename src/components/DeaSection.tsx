@@ -70,7 +70,8 @@ export default function DeaSection() {
                   alt={deaData.logo.alt}
                   width={96}
                   height={56}
-                  className="h-10 w-auto object-contain"
+                  style={{ width: "auto" }}
+                  className="h-10 object-contain"
                 />
               </div>
               <div className="inline-flex items-center gap-2">

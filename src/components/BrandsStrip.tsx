@@ -52,7 +52,8 @@ export default function BrandsStrip({
                           alt={`${brand.name} logo`}
                           width={96}
                           height={36}
-                          className="h-9 w-auto object-contain"
+                          style={{ width: "auto" }}
+                          className="h-9 object-contain"
                         />
                       ) : null}
                       <h3 className="text-xl font-bold text-slate-900 group-hover:text-green-700 transition-colors">
