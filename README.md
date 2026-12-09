@@ -176,13 +176,19 @@ SMTP_USER=...
 SMTP_PASS=...
 ```
 
-Then run:
+Then run forward-only migrations:
 
 ```bash
-npx prisma migrate dev
+npx prisma migrate deploy
 ```
 
-If the database is not configured, the API still returns success and logs enquiries to the console.
+When neither PostgreSQL nor SMTP is configured, `/api/leads` and `/api/rfq` fail closed with HTTP `503`.
+
+## Asset Security & Cloudflare Free-Tier Setup
+
+- High-resolution product and DEA originals are stored outside `public/` under `assets/private/` and served only via HMAC-signed, expiring URLs at `/api/assets/[...slug]` (`ASSET_SIGNING_SECRET`). Public web derivatives in `public/` have EXIF/XMP/IPTC metadata stripped.
+- Optional **Cloudflare Turnstile** verification activates automatically on `/api/leads` and `/api/rfq` when `TURNSTILE_SECRET_KEY` is set.
+- Recommended Cloudflare Free-plan rules in front of deployment: enable **Bot Fight Mode**, add a **WAF Rate Limiting rule** on `/api/chat`, `/api/leads`, `/api/rfq`, and `/api/assets/*`, ensure directory listing is disabled on origin/static storage, and avoid caching `/admin/*` or `/api/*`.
 
 ## License
 

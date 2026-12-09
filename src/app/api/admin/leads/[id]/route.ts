@@ -41,11 +41,11 @@ export async function PATCH(
     );
   }
 
-  const parsedJson = await parseJsonRequestBody(request);
+  const parsedJson = await parseJsonRequestBody(request, 16 * 1024);
   if (!parsedJson.ok) {
     return adminJsonResponse(
       { success: false, message: parsedJson.error },
-      { status: 400 }
+      { status: parsedJson.status }
     );
   }
 

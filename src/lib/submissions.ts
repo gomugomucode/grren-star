@@ -10,6 +10,7 @@ import {
   hashPayloadFingerprint,
   releaseSubmissionFingerprint,
 } from "@/lib/rate-limit";
+import { verifyTurnstileToken } from "@/lib/turnstile";
 import { isHoneypotTriggered, parseJsonRequestBody } from "@/lib/validation";
 
 const SUBMISSION_BURST_LIMIT = 5;
@@ -50,7 +51,8 @@ export async function handlePublicSubmission<
   ) => Promise<void>;
   sendEmail: (data: z.infer<TSchema>) => Promise<EmailDeliveryResult>;
 }) {
-  const ipHash = hashIp(getClientIp(request));
+  const clientIp = getClientIp(request);
+  const ipHash = hashIp(clientIp);
 
   const burst = await consumeRateLimit({
     namespace: `${namespace}:burst`,
@@ -94,11 +96,16 @@ export async function handlePublicSubmission<
     );
   }
 
-  const parsedJson = await parseJsonRequestBody(request);
+  const parsedJson = await parseJsonRequestBody(request, 16 * 1024);
   if (!parsedJson.ok) {
+    if (parsedJson.status === 413) {
+      console.warn(
+        `[Security][${namespace}] Rejected oversized payload (ipHash=${ipHash.slice(0, 12)})`
+      );
+    }
     return NextResponse.json(
       { success: false, message: parsedJson.error },
-      { status: 400 }
+      { status: parsedJson.status }
     );
   }
 
@@ -114,13 +121,33 @@ export async function handlePublicSubmission<
     );
   }
 
-  const validated = validation.data as z.infer<TSchema> & { website?: string };
+  const validated = validation.data as z.infer<TSchema> & {
+    website?: string;
+    turnstileToken?: string;
+  };
 
   if (isHoneypotTriggered(validated.website)) {
     console.warn(`[${namespace}] Rejected submission triggered honeypot field.`);
     return NextResponse.json(
       { success: false, message: "Unable to process submission." },
       { status: 400 }
+    );
+  }
+
+  const turnstile = await verifyTurnstileToken({
+    token: validated.turnstileToken,
+    remoteIp: clientIp,
+  });
+  if (!turnstile.ok) {
+    console.warn(
+      `[Security][${namespace}] Rejected failed Turnstile challenge (reason=${turnstile.reason ?? "unknown"}, ipHash=${ipHash.slice(0, 12)})`
+    );
+    return NextResponse.json(
+      {
+        success: false,
+        message: "Bot verification failed. Please refresh and try again.",
+      },
+      { status: 403 }
     );
   }
 

@@ -14,14 +14,30 @@ import {
   hashIp,
 } from "@/lib/chatbot/limits";
 import { getWhatsAppLink, siteConfig } from "@/lib/site-config";
+import { parseJsonRequestBody } from "@/lib/validation";
 
 const AI_PER_IP_PER_DAY = 3;
 const AI_GLOBAL_PER_DAY = 100;
+const CHAT_BURST_LIMIT = 20;
+const CHAT_BURST_WINDOW_SEC = 60;
+const CHAT_HOURLY_LIMIT = 60;
+const CHAT_HOURLY_WINDOW_SEC = 3600;
+const MAX_CHAT_BODY_BYTES = 8 * 1024;
 const MAX_QUERY_LENGTH = 300;
 const MAX_HISTORY_ITEMS = 6;
 const MAX_HISTORY_TEXT_LENGTH = 300;
 
 export type { StructuredAnswer };
+
+function chatJson(body: Record<string, unknown>, init?: ResponseInit) {
+  const headers = new Headers(init?.headers);
+  headers.set("Cache-Control", "no-store, private");
+  headers.set("X-Robots-Tag", "noindex, nofollow, noarchive");
+  return NextResponse.json(body, {
+    ...init,
+    headers,
+  });
+}
 
 function normalizeHistory(rawHistory: unknown): ChatHistoryItem[] {
   if (!Array.isArray(rawHistory)) return [];
@@ -51,7 +67,7 @@ function buildNotFoundResponse(query: string) {
     `Hello ${siteConfig.name}, I have a question: ${query}`
   );
 
-  return NextResponse.json({
+  return chatJson({
     found: false,
     message,
     phone: siteConfig.phoneDisplay,
@@ -64,11 +80,14 @@ export async function POST(request: Request) {
   const burst = await consumeRateLimit({
     namespace: "chat:burst",
     key: ipHash,
-    limit: 20,
-    windowSec: 60,
+    limit: CHAT_BURST_LIMIT,
+    windowSec: CHAT_BURST_WINDOW_SEC,
   });
   if (!burst.allowed) {
-    return NextResponse.json(
+    console.warn(
+      `[Security][chat] Burst rate limit exceeded (ipHash=${ipHash.slice(0, 12)})`
+    );
+    return chatJson(
       { error: "Too many requests. Please wait a minute and try again." },
       {
         status: 429,
@@ -77,23 +96,46 @@ export async function POST(request: Request) {
     );
   }
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json(
-      { error: "Invalid JSON body." },
-      { status: 400 }
+  const hourly = await consumeRateLimit({
+    namespace: "chat:hourly",
+    key: ipHash,
+    limit: CHAT_HOURLY_LIMIT,
+    windowSec: CHAT_HOURLY_WINDOW_SEC,
+  });
+  if (!hourly.allowed) {
+    console.warn(
+      `[Security][chat] Hourly anti-scraping limit exceeded (ipHash=${ipHash.slice(0, 12)})`
+    );
+    return chatJson(
+      { error: "Too many requests. Please try again later." },
+      {
+        status: 429,
+        headers: { "Retry-After": String(hourly.retryAfterSec) },
+      }
     );
   }
 
-  if (
-    !body ||
-    typeof body !== "object" ||
-    !("q" in body) ||
-    typeof body.q !== "string"
-  ) {
-    return NextResponse.json(
+  const parsedJson = await parseJsonRequestBody(request, MAX_CHAT_BODY_BYTES);
+  if (!parsedJson.ok) {
+    if (parsedJson.status === 413) {
+      console.warn(
+        `[Security][chat] Rejected oversized payload (ipHash=${ipHash.slice(0, 12)})`
+      );
+    }
+    return chatJson(
+      {
+        error:
+          parsedJson.status === 413
+            ? parsedJson.error
+            : "Invalid JSON body.",
+      },
+      { status: parsedJson.status }
+    );
+  }
+
+  const body = parsedJson.data;
+  if (!("q" in body) || typeof body.q !== "string") {
+    return chatJson(
       { error: "Query 'q' must be a non-empty string." },
       { status: 400 }
     );
@@ -102,21 +144,24 @@ export async function POST(request: Request) {
   const rawQuery = body.q;
   const query = rawQuery.trim();
   if (query.length === 0 || rawQuery.length > MAX_QUERY_LENGTH) {
-    return NextResponse.json(
+    return chatJson(
       { error: "Query 'q' must be between 1 and 300 characters." },
       { status: 400 }
     );
   }
 
   if (isPurePromptInjection(query)) {
+    console.warn(
+      `[Security][chat] Ignored prompt-injection pattern (ipHash=${ipHash.slice(0, 12)})`
+    );
     return buildNotFoundResponse(query);
   }
 
-  const history = normalizeHistory((body as { history?: unknown }).history);
+  const history = normalizeHistory(body.history);
 
   const preset = matchPresetResponse(query);
   if (preset) {
-    return NextResponse.json({
+    return chatJson({
       found: true,
       ai: false,
       answer: preset.answer,
@@ -132,7 +177,7 @@ export async function POST(request: Request) {
   const { hits, sources, keywordAnswer } = retrieval;
 
   if (!process.env.GEMINI_API_KEY?.trim()) {
-    return NextResponse.json({
+    return chatJson({
       found: true,
       ai: false,
       answer: keywordAnswer,
@@ -147,7 +192,7 @@ export async function POST(request: Request) {
   });
 
   if (!allowed) {
-    return NextResponse.json({
+    return chatJson({
       found: true,
       ai: false,
       answer: keywordAnswer,
@@ -172,7 +217,7 @@ export async function POST(request: Request) {
       return buildNotFoundResponse(query);
     }
 
-    return NextResponse.json({
+    return chatJson({
       found: true,
       ai: true,
       answer: {
@@ -183,7 +228,7 @@ export async function POST(request: Request) {
       sources,
     });
   } catch {
-    return NextResponse.json({
+    return chatJson({
       found: true,
       ai: false,
       answer: keywordAnswer,

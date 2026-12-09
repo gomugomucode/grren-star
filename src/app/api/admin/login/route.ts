@@ -63,11 +63,11 @@ export async function POST(request: Request) {
     );
   }
 
-  const parsedJson = await parseJsonRequestBody(request);
+  const parsedJson = await parseJsonRequestBody(request, 4096);
   if (!parsedJson.ok) {
     return adminJsonResponse(
       { success: false, message: parsedJson.error },
-      { status: 400 }
+      { status: parsedJson.status }
     );
   }
 

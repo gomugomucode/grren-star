@@ -60,6 +60,7 @@ const messageField = z
   );
 
 const honeypotField = z.string().max(200).optional();
+const turnstileTokenField = z.string().max(2048).optional();
 const sourceField = z
   .string()
   .transform(normalizeSingleLine)
@@ -89,6 +90,7 @@ export const LeadSchema = z.object({
   message: messageField,
   source: sourceField,
   website: honeypotField,
+  turnstileToken: turnstileTokenField,
 });
 
 export const RfqSchema = z.object({
@@ -120,6 +122,7 @@ export const RfqSchema = z.object({
   message: messageField,
   source: sourceField,
   website: honeypotField,
+  turnstileToken: turnstileTokenField,
 });
 
 export type ValidatedLeadInput = z.infer<typeof LeadSchema>;
@@ -130,17 +133,52 @@ export function isHoneypotTriggered(website?: string): boolean {
 }
 
 export async function parseJsonRequestBody(
-  request: Request
-): Promise<{ ok: true; data: Record<string, unknown> } | { ok: false; error: string }> {
+  request: Request,
+  maxBytes = 16 * 1024
+): Promise<
+  | { ok: true; data: Record<string, unknown> }
+  | { ok: false; error: string; status: 400 | 413 }
+> {
+  const declaredLength = request.headers.get("content-length");
+  if (declaredLength !== null) {
+    const parsedLength = Number.parseInt(declaredLength, 10);
+    if (Number.isFinite(parsedLength) && parsedLength > maxBytes) {
+      return {
+        ok: false,
+        error: "Request payload exceeds maximum allowed size.",
+        status: 413,
+      };
+    }
+  }
+
+  let rawText: string;
+  try {
+    rawText = await request.text();
+  } catch {
+    return { ok: false, error: "Unable to read request body.", status: 400 };
+  }
+
+  if (Buffer.byteLength(rawText, "utf8") > maxBytes) {
+    return {
+      ok: false,
+      error: "Request payload exceeds maximum allowed size.",
+      status: 413,
+    };
+  }
+
   let raw: unknown;
   try {
-    raw = await request.json();
+    raw = JSON.parse(rawText);
   } catch {
-    return { ok: false, error: "Malformed JSON request body." };
+    return { ok: false, error: "Malformed JSON request body.", status: 400 };
   }
 
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
-    return { ok: false, error: "Request body must be a JSON object." };
+    return {
+      ok: false,
+      error: "Request body must be a JSON object.",
+      status: 400,
+    };
   }
 
   return { ok: true, data: raw as Record<string, unknown> };
