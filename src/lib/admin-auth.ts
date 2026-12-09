@@ -54,18 +54,13 @@ function parseScryptPasswordHash(
   rawHash: string | undefined
 ): { saltHex: string; expectedHex: string } | null {
   if (!rawHash) return null;
-  const parts = rawHash.trim().split("$");
-  if (parts.length !== 3 || parts[0] !== "scrypt") {
+  const match = rawHash
+    .trim()
+    .match(/^scrypt([:$])([0-9a-f]{32,128})\1([0-9a-f]{64,256})$/i);
+  if (!match) {
     return null;
   }
-  const [, saltHex, expectedHex] = parts;
-  if (
-    !/^[0-9a-f]{32,128}$/i.test(saltHex) ||
-    !/^[0-9a-f]{64,256}$/i.test(expectedHex)
-  ) {
-    return null;
-  }
-  return { saltHex, expectedHex };
+  return { saltHex: match[2], expectedHex: match[3] };
 }
 
 export function getAdminAuthMisconfigurationReason(): string | null {
@@ -82,7 +77,7 @@ export function getAdminAuthMisconfigurationReason(): string | null {
   const rawHash = process.env.ADMIN_PASSWORD_HASH?.trim();
   if (rawHash) {
     if (!parseScryptPasswordHash(rawHash)) {
-      return "ADMIN_PASSWORD_HASH must use valid scrypt$<saltHex>$<hashHex> formatting.";
+      return "ADMIN_PASSWORD_HASH must use valid scrypt:<saltHex>:<hashHex> formatting.";
     }
     return null;
   }
@@ -112,7 +107,7 @@ function constantTimeStringMatch(a: string, b: string): boolean {
 export function createScryptPasswordHash(password: string): string {
   const saltHex = randomBytes(16).toString("hex");
   const hashHex = scryptSync(password, saltHex, 64).toString("hex");
-  return `scrypt$${saltHex}$${hashHex}`;
+  return `scrypt:${saltHex}:${hashHex}`;
 }
 
 export function verifyAdminPassword(candidate: string): boolean {

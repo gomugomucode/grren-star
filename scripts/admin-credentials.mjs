@@ -21,6 +21,6 @@ rl.question("Enter admin password: ", (rawPassword) => {
   console.log("");
   console.log("Add these lines to .env.local (and your production host env vars):");
   console.log(`ADMIN_SESSION_SECRET=${sessionSecret}`);
-  console.log(`ADMIN_PASSWORD_HASH=scrypt$${saltHex}$${hashHex}`);
+  console.log(`ADMIN_PASSWORD_HASH=scrypt:${saltHex}:${hashHex}`);
   rl.close();
 });

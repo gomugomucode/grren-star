@@ -85,6 +85,10 @@ describe("admin authentication and session helpers", () => {
     process.env.ADMIN_PASSWORD_HASH = createScryptPasswordHash("StrongPass!99");
     expect(verifyAdminPassword("StrongPass!99")).toBe(true);
     expect(verifyAdminPassword("CorrectHorseBatteryStaple")).toBe(false);
+
+    // Also supports legacy $-delimited format if pre-existing
+    process.env.ADMIN_PASSWORD_HASH = process.env.ADMIN_PASSWORD_HASH.replace(/:/g, "$");
+    expect(verifyAdminPassword("StrongPass!99")).toBe(true);
   });
 
   it("creates, verifies, revokes, and rejects tampered or expired HMAC session tokens", async () => {
