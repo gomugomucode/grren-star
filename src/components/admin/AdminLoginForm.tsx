@@ -2,11 +2,15 @@
 
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { AlertCircle, Loader2, Lock } from "lucide-react";
 
-export default function AdminLoginForm({ isConfigured }: { isConfigured: boolean }) {
-  const router = useRouter();
+export default function AdminLoginForm({
+  isConfigured,
+  onSuccessNavigate,
+}: {
+  isConfigured: boolean;
+  onSuccessNavigate?: (path: string) => void;
+}) {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -17,9 +21,11 @@ export default function AdminLoginForm({ isConfigured }: { isConfigured: boolean
 
     setError(null);
     setIsSubmitting(true);
+    let redirected = false;
     try {
       const response = await fetch("/api/admin/login", {
         method: "POST",
+        credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ password }),
       });
@@ -30,12 +36,18 @@ export default function AdminLoginForm({ isConfigured }: { isConfigured: boolean
       }
 
       setPassword("");
-      router.replace("/admin");
-      router.refresh();
+      redirected = true;
+      if (onSuccessNavigate) {
+        onSuccessNavigate("/admin");
+      } else {
+        window.location.assign("/admin");
+      }
     } catch {
       setError("Network error while signing in.");
     } finally {
-      setIsSubmitting(false);
+      if (!redirected) {
+        setIsSubmitting(false);
+      }
     }
   }
 
@@ -105,7 +117,11 @@ export default function AdminLoginForm({ isConfigured }: { isConfigured: boolean
       )}
 
       <div className="mt-6 pt-4 border-t border-slate-100 text-center">
-        <Link href="/" className="text-xs font-semibold text-slate-500 hover:text-green-700">
+        <Link
+          href="/"
+          prefetch={false}
+          className="text-xs font-semibold text-slate-500 hover:text-green-700"
+        >
           Return to Greenstar Suppliers website
         </Link>
       </div>

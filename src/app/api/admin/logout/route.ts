@@ -59,7 +59,7 @@ export async function POST(request: Request) {
       );
 
   response.cookies.set({
-    ...getAdminCookieOptions(0),
+    ...getAdminCookieOptions(0, request),
     value: "",
   });
 

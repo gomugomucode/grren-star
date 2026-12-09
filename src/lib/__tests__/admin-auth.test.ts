@@ -21,6 +21,7 @@ import {
   requireAdminRequest,
   resetInMemoryRevokedSessions,
   revokeAdminSession,
+  shouldUseSecureAdminCookie,
   verifyAdminPassword,
   verifyAdminSessionToken,
   verifySameOriginRequest,
@@ -200,5 +201,26 @@ describe("admin authentication and session helpers", () => {
       mockRedisSet.mockReset();
       errSpy.mockRestore();
     }
+  });
+
+  it("sets Secure cookie flag in production only for HTTPS requests", () => {
+    Object.defineProperty(process.env, "NODE_ENV", {
+      value: "production",
+      configurable: true,
+    });
+
+    expect(shouldUseSecureAdminCookie(new Request("http://localhost:3000/api/admin/login"))).toBe(
+      false
+    );
+    expect(shouldUseSecureAdminCookie(new Request("https://greenstarsuppliers.com.np/api/admin/login"))).toBe(
+      true
+    );
+    expect(
+      shouldUseSecureAdminCookie(
+        new Request("http://internal:3000/api/admin/login", {
+          headers: { "x-forwarded-proto": "https" },
+        })
+      )
+    ).toBe(true);
   });
 });

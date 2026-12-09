@@ -99,7 +99,7 @@ export async function POST(request: Request) {
     { status: 200 }
   );
   response.cookies.set({
-    ...getAdminCookieOptions(),
+    ...getAdminCookieOptions(undefined, request),
     value: token,
   });
 

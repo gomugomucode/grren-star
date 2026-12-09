@@ -500,13 +500,36 @@ export function hasJsonContentType(request: Request): boolean {
   return contentType.includes("application/json");
 }
 
-export function getAdminCookieOptions(maxAge = SESSION_TTL_SECONDS) {
+export function shouldUseSecureAdminCookie(request?: Request): boolean {
+  if (!isProductionEnv()) return false;
+  if (!request) return true;
+
+  const forwardedProto = request.headers
+    .get("x-forwarded-proto")
+    ?.split(",")[0]
+    ?.trim()
+    .toLowerCase();
+  if (forwardedProto) {
+    return forwardedProto === "https";
+  }
+
+  try {
+    return new URL(request.url).protocol === "https:";
+  } catch {
+    return true;
+  }
+}
+
+export function getAdminCookieOptions(
+  maxAge = SESSION_TTL_SECONDS,
+  request?: Request
+) {
   return {
     name: ADMIN_SESSION_COOKIE,
     httpOnly: true,
     sameSite: "lax" as const,
     path: "/",
-    secure: isProductionEnv(),
+    secure: shouldUseSecureAdminCookie(request),
     maxAge,
   };
 }
