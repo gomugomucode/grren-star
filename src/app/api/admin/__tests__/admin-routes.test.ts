@@ -1,6 +1,23 @@
 /**
  * @jest-environment node
  */
+const mockRedisGet = jest.fn();
+const mockRedisSet = jest.fn();
+const mockRedisExec = jest.fn();
+
+jest.mock("@upstash/redis", () => ({
+  __esModule: true,
+  Redis: jest.fn().mockImplementation(() => ({
+    get: (...args: unknown[]) => mockRedisGet(...args),
+    set: (...args: unknown[]) => mockRedisSet(...args),
+    pipeline: () => ({
+      incr: jest.fn(),
+      expire: jest.fn(),
+      exec: (...args: unknown[]) => mockRedisExec(...args),
+    }),
+  })),
+}));
+
 const mockLeadFindMany = jest.fn();
 const mockLeadCount = jest.fn();
 const mockLeadFindUnique = jest.fn();
@@ -78,7 +95,6 @@ import {
   createScryptPasswordHash,
   resetInMemoryRevokedSessions,
 } from "@/lib/admin-auth";
-import * as rateLimit from "@/lib/rate-limit";
 import { resetAllRateLimits } from "@/lib/rate-limit";
 
 function extractSetCookieToken(setCookie: string): string | null {
@@ -647,18 +663,9 @@ describe("Admin API routes authentication, revocation, authorization, and atomic
     process.env.UPSTASH_REDIS_REST_URL = "https://redis.invalid";
     process.env.UPSTASH_REDIS_REST_TOKEN = "token";
 
-    const failingRedis = {
-      pipeline: () => ({
-        incr: jest.fn(),
-        expire: jest.fn(),
-        exec: jest.fn().mockRejectedValue(new Error("Redis unreachable")),
-      }),
-      get: jest.fn().mockRejectedValue(new Error("Redis unreachable")),
-      set: jest.fn().mockRejectedValue(new Error("Redis unreachable")),
-    };
-    const redisSpy = jest
-      .spyOn(rateLimit, "getRedisClient")
-      .mockReturnValue(failingRedis as unknown as ReturnType<typeof rateLimit.getRedisClient>);
+    mockRedisExec.mockRejectedValue(new Error("Redis unreachable"));
+    mockRedisGet.mockRejectedValue(new Error("Redis unreachable"));
+    mockRedisSet.mockRejectedValue(new Error("Redis unreachable"));
 
     try {
       // Login rate limiter degrades cleanly to in-memory fallback when Redis throws
@@ -675,8 +682,7 @@ describe("Admin API routes authentication, revocation, authorization, and atomic
       );
       expect(loginOk.status).toBe(200);
 
-      // With both Redis and DB configured, logout succeeds via PostgreSQL RevokedAdminSession even when Redis fails,
-      // and subsequent reads still succeed for a fresh token via PostgreSQL fallback.
+      // With both Redis and DB configured, logout succeeds via PostgreSQL RevokedAdminSession even when Redis fails
       const logoutViaDb = await logoutPost(
         new Request("http://localhost:3000/api/admin/logout", {
           method: "POST",
@@ -712,7 +718,9 @@ describe("Admin API routes authentication, revocation, authorization, and atomic
       expect(logoutNoStore.status).toBe(503);
       expect((logoutNoStore.headers.get("set-cookie") || "").toLowerCase()).toContain("max-age=0");
     } finally {
-      redisSpy.mockRestore();
+      mockRedisExec.mockReset();
+      mockRedisGet.mockReset();
+      mockRedisSet.mockReset();
     }
   });
 });

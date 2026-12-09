@@ -1,6 +1,17 @@
 /**
  * @jest-environment node
  */
+const mockRedisGet = jest.fn();
+const mockRedisSet = jest.fn();
+
+jest.mock("@upstash/redis", () => ({
+  __esModule: true,
+  Redis: jest.fn().mockImplementation(() => ({
+    get: (...args: unknown[]) => mockRedisGet(...args),
+    set: (...args: unknown[]) => mockRedisSet(...args),
+  })),
+}));
+
 import {
   ADMIN_SESSION_COOKIE,
   createAdminSessionToken,
@@ -14,7 +25,6 @@ import {
   verifyAdminSessionToken,
   verifySameOriginRequest,
 } from "@/lib/admin-auth";
-import * as rateLimit from "@/lib/rate-limit";
 
 describe("admin authentication and session helpers", () => {
   const originalEnv = { ...process.env };
@@ -160,13 +170,8 @@ describe("admin authentication and session helpers", () => {
     process.env.UPSTASH_REDIS_REST_URL = "https://redis.invalid";
     process.env.UPSTASH_REDIS_REST_TOKEN = "token";
 
-    const failingRedis = {
-      get: jest.fn().mockRejectedValue(new Error("ECONNREFUSED redis")),
-      set: jest.fn().mockRejectedValue(new Error("ECONNREFUSED redis")),
-    };
-    const redisSpy = jest
-      .spyOn(rateLimit, "getRedisClient")
-      .mockReturnValue(failingRedis as unknown as ReturnType<typeof rateLimit.getRedisClient>);
+    mockRedisGet.mockRejectedValue(new Error("ECONNREFUSED redis"));
+    mockRedisSet.mockRejectedValue(new Error("ECONNREFUSED redis"));
 
     try {
       const token = createAdminSessionToken();
@@ -191,7 +196,8 @@ describe("admin authentication and session helpers", () => {
         "Unable to persist session revocation."
       );
     } finally {
-      redisSpy.mockRestore();
+      mockRedisGet.mockReset();
+      mockRedisSet.mockReset();
       errSpy.mockRestore();
     }
   });
