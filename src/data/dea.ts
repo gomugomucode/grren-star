@@ -25,7 +25,7 @@ export type DeaSpecification = {
 export const deaData = {
   model: "Italian Motor · Made in Italy",
   title: "DEA Sliding Gate Opener",
-  subtitle: "Heavy Duty 24V Italian Motor — Made in Italy",
+  subtitle: "Italian Motor — Made in Italy",
   logo: {
     src: "/dea/dea-logo.png",
     alt: "DEA Made in Italy logo",
@@ -146,7 +146,11 @@ export const deaData = {
     },
   ] satisfies DeaFeature[],
   wiringLegend: [
-    { code: "A", component: "Column with photocell", cableNote: "4x0,5 mm² / 2x0,5 mm²" },
+    {
+      code: "A",
+      component: "Column with photocell",
+      cableNote: "4x0,5 mm² / 2x0,5 mm²",
+    },
     { code: "B", component: "Operator", cableNote: "Gate motor unit" },
     { code: "C", component: "Photocells", cableNote: "2x0,5 mm² / 4x0,5 mm²" },
     { code: "D", component: "Safety edge", cableNote: "2x0,5 mm²" },
@@ -157,7 +161,10 @@ export const deaData = {
   dimensionsSummary: [
     { label: "Unit Dimensions (W × D × H)", value: "261 × 198 × 340 mm" },
     { label: "Mounting Base Plate", value: "261 × 149 mm (Ø13 mm holes)" },
-    { label: "Foundation Pad", value: "450 × 350 × 200 mm (min. 60 mm conduit)" },
+    {
+      label: "Foundation Pad",
+      value: "450 × 350 × 200 mm (min. 60 mm conduit)",
+    },
   ],
   specifications: [
     { label: "Motor power supply (V)", value: "230 - 240 V ~ (50/60 Hz)" },
