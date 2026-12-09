@@ -311,12 +311,22 @@ export default async function BrandDetailPage({ params }: BrandPageProps) {
                     className="group rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-sm hover:border-green-300 hover:shadow-md transition-all flex flex-col"
                   >
                     {model.image ? (
-                      <div className="relative aspect-[4/3] bg-slate-100">
+                      <div
+                        className={`relative aspect-[4/3] ${
+                          model.image.startsWith("/brands/")
+                            ? "bg-white border-b border-slate-100"
+                            : "bg-slate-100"
+                        }`}
+                      >
                         <Image
                           src={model.image}
                           alt={model.name}
                           fill
-                          className="object-cover group-hover:scale-105 transition-transform duration-500"
+                          className={`${
+                            model.image.startsWith("/brands/")
+                              ? "object-contain p-3"
+                              : "object-cover"
+                          } group-hover:scale-105 transition-transform duration-500`}
                           sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
                         />
                       </div>

@@ -2,7 +2,6 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, Tag } from "lucide-react";
 import { brands, getDealerStatusLabel } from "@/data/brands";
-import { products } from "@/lib/products";
 
 export default function BrandsStrip({
   heading = "Brands we supply",
@@ -38,10 +37,6 @@ export default function BrandsStrip({
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           {brands.map((brand) => {
-            const productCount =
-              products.filter((product) => product.brandSlug === brand.slug).length +
-              (brand.models?.length ?? 0);
-
             return (
               <Link
                 key={brand.slug}
@@ -77,11 +72,7 @@ export default function BrandsStrip({
                 </div>
 
                 <div className="mt-5 pt-4 border-t border-slate-100 flex items-center justify-between text-xs font-semibold text-slate-500">
-                  <span>
-                    {productCount > 0
-                      ? `${productCount} ${productCount === 1 ? "system" : "systems"} listed`
-                      : "Details & supply availability"}
-                  </span>
+                  <span>Details &amp; supply availability</span>
                   <span className="inline-flex items-center gap-1 text-green-700 group-hover:translate-x-0.5 transition-transform">
                     Explore {brand.name}
                     <ArrowRight className="h-3.5 w-3.5" />

@@ -6,7 +6,6 @@ import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import PageHeader from "@/components/PageHeader";
 import { brands, getDealerStatusLabel } from "@/data/brands";
-import { products } from "@/lib/products";
 import { getTelLink, getWhatsAppLink, siteConfig } from "@/lib/site-config";
 
 export const metadata: Metadata = {
@@ -44,9 +43,6 @@ export default function BrandsPage() {
                 const brandDisplayName =
                   brand.name.trim() ||
                   `${brand.slug.charAt(0).toUpperCase()}${brand.slug.slice(1)}`;
-                const brandProducts = products.filter(
-                  (product) => product.brandSlug === brand.slug
-                );
 
                 return (
                   <article
@@ -104,9 +100,6 @@ export default function BrandsPage() {
                         className="inline-flex items-center gap-2 rounded-xl bg-slate-900 hover:bg-green-700 px-4 py-2.5 text-sm font-semibold text-white transition-colors"
                       >
                         View {brandDisplayName}
-                        {brandProducts.length + (brand.models?.length ?? 0) > 0
-                          ? ` (${brandProducts.length + (brand.models?.length ?? 0)})`
-                          : ""}
                         <ArrowRight className="h-4 w-4" />
                       </Link>
 

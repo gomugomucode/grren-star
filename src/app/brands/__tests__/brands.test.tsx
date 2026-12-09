@@ -1,5 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom";
+import BrandsPage from "@/app/brands/page";
 import BrandDetailPage from "@/app/brands/[slug]/page";
 import { brands } from "@/data/brands";
 
@@ -52,16 +53,41 @@ describe("Brand pages (DEA motor/dimensions gallery & Ditec/Omkar products)", ()
 
     expect(screen.getByRole("heading", { level: 1, name: "Ditec" })).toBeInTheDocument();
     expect(screen.getByText("Ditec NeoS & NeoS+")).toBeInTheDocument();
+    expect(screen.getByAltText("Ditec NeoS & NeoS+")).toHaveAttribute(
+      "src",
+      "/brands/ditec-motor.png"
+    );
     expect(screen.getByText("Ditec Cross")).toBeInTheDocument();
     expect(screen.getByText("Ditec Qik")).toBeInTheDocument();
+    expect(screen.getByAltText("Ditec Qik")).toHaveAttribute(
+      "src",
+      "/brands/ditec-boom-barrier.png"
+    );
 
     const omkarPage = await BrandDetailPage({ params: Promise.resolve({ slug: "omkar" }) });
     render(omkarPage);
 
     expect(screen.getByRole("heading", { level: 1, name: "Omkar" })).toBeInTheDocument();
     expect(screen.getByText("Omkar Sliding Gate Motors")).toBeInTheDocument();
+    expect(screen.getByAltText("Omkar Sliding Gate Motors")).toHaveAttribute(
+      "src",
+      "/brands/omkar-sliding-motor.jpg"
+    );
     expect(screen.getByText("Omkar Rolling Shutter Motors")).toBeInTheDocument();
+    expect(screen.getByAltText("Omkar Rolling Shutter Motors")).toHaveAttribute(
+      "src",
+      "/brands/omkar-rolling-shutter-motor.jpg"
+    );
     expect(screen.getByText("Omkar Automatic Boom Barriers")).toBeInTheDocument();
     expect(brands.find((b) => b.slug === "omkar")?.models?.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it("renders brand cards on /brands without system count numbers", async () => {
+    render(<BrandsPage />);
+
+    expect(screen.getByRole("link", { name: /^View DEA$/i })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /^View Ditec$/i })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /^View Omkar$/i })).toBeInTheDocument();
+    expect(screen.queryByText(/\(\d+\)/)).not.toBeInTheDocument();
   });
 });

@@ -64,7 +64,7 @@ export const brands: Brand[] = [
         summary:
           "Electromechanical 24 V DC sliding gate operators (NeoS 300, 400, 600, and NeoS+ 1000) with virtual encoder management, obstacle detection, and up to 25 cm/s speed for residential and commercial entrances up to 1,000 kg.",
         specs: ["Up to 1,000 kg", "24 V DC Encoder", "Up to 20 m opening", "IP24D"],
-        image: "/slidinggate.jpg",
+        image: "/brands/ditec-motor.png",
         href: "/products/automatic-sliding-gate",
       },
       {
@@ -73,7 +73,7 @@ export const brands: Brand[] = [
         summary:
           "Industrial sliding gate operators (Cross 18–19 up to 1,800 kg; Cross 30 / 30E up to 3,000 kg with three-phase option) built for continuous commercial transit and up to 3,000 N thrust.",
         specs: ["Up to 3,000 kg", "IP45 Housing", "Max 3,000 N Thrust", "Limit Switches"],
-        image: "/slidinggate.jpg",
+        image: "/brands/ditec-motor.png",
         href: "/products/automatic-sliding-gate",
       },
       {
@@ -100,7 +100,7 @@ export const brands: Brand[] = [
         summary:
           "High-frequency road and parking barriers (Qik 4E, Qik 7EH/60EH/70EH, Qik 80EH) covering passage widths from 3.5 m up to 7.6 m, tested for 1,000,000 cycles with LED arm visibility.",
         specs: ["3.5 m – 7.6 m", "1,000,000 cycles", "24 V DC / 230 V", "LED signaling"],
-        image: "/boom Barrier.jpg",
+        image: "/brands/ditec-boom-barrier.png",
         href: "/products/automatic-boom-barriers",
       },
       {
@@ -130,7 +130,7 @@ export const brands: Brand[] = [
         summary:
           "AC single-phase (800 kg, 1,200 kg, 1,600 kg) and heavy-duty industrial 200 Series (up to 5,000 kg) operators with rack-and-pinion or chain drive, soft start/stop, obstacle detection, and manual clutch release.",
         specs: ["800–5,000 kg", "370 W – 1,200 W", "18–65 Nm Torque", "IP44 Protection"],
-        image: "/slidinggate.jpg",
+        image: "/brands/omkar-sliding-motor.jpg",
         href: "/products/automatic-sliding-gate",
       },
       {
@@ -139,7 +139,7 @@ export const brands: Brand[] = [
         summary:
           "High-torque side and center shutter motors engineered for commercial storefronts, warehouses, and garages featuring precision limit switches and manual override chain operation during power outages.",
         specs: ["Side / Center Drive", "High-Torque Gearbox", "Manual Chain Override", "Limit Switches"],
-        image: "/automaticrollingshutter.jpg",
+        image: "/brands/omkar-rolling-shutter-motor.jpg",
         href: "/products/automatic-rolling-shutters",
       },
       {
