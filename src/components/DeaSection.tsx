@@ -1,15 +1,18 @@
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight, Cpu } from "lucide-react";
+import { ArrowRight, Cpu, Lock } from "lucide-react";
 import { deaData, type DeaDiagram } from "@/data/dea";
+import { createSignedAssetUrl } from "@/lib/signed-assets";
 import DeaSpecsTable from "@/components/DeaSpecsTable";
 
 function DiagramCard({
   diagram,
+  signedSrc,
   aspectClass,
   sizes,
 }: {
   diagram: DeaDiagram;
+  signedSrc: string | null;
   aspectClass: string;
   sizes: string;
 }) {
@@ -19,13 +22,23 @@ function DiagramCard({
       className="group rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-sm hover:border-green-300 hover:shadow-md transition-all flex flex-col"
     >
       <div className={`relative ${aspectClass} bg-slate-50 border-b border-slate-100 p-3`}>
-        <Image
-          src={diagram.src}
-          alt={diagram.alt}
-          fill
-          className="object-contain p-2 group-hover:scale-[1.02] transition-transform duration-300"
-          sizes={sizes}
-        />
+        {signedSrc ? (
+          <Image
+            src={signedSrc}
+            alt={diagram.alt}
+            fill
+            unoptimized
+            className="object-contain p-2 group-hover:scale-[1.02] transition-transform duration-300"
+            sizes={sizes}
+          />
+        ) : (
+          <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-center px-4 text-slate-500">
+            <Lock className="h-5 w-5 text-slate-400" />
+            <span className="text-xs font-medium">
+              Protected diagram unavailable (asset signing unconfigured)
+            </span>
+          </div>
+        )}
       </div>
       <div className="p-5 flex-1 flex flex-col justify-between">
         <div>
@@ -110,6 +123,7 @@ export default function DeaSection() {
             <DiagramCard
               key={diagram.id}
               diagram={diagram}
+              signedSrc={createSignedAssetUrl(diagram.privatePath)}
               aspectClass="aspect-[16/10]"
               sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
             />

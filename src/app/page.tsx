@@ -13,6 +13,8 @@ import { homepageFaqs } from "@/lib/home-content";
 import { products } from "@/lib/products";
 import { siteConfig } from "@/lib/site-config";
 
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
   title: "Entrance Automation Nepal | Gate Motors, Boom Barriers & Home Automation",
   description:

@@ -79,6 +79,9 @@ export function getAdminAuthMisconfigurationReason(): string | null {
     if (!parseScryptPasswordHash(rawHash)) {
       return "ADMIN_PASSWORD_HASH must use valid scrypt:<saltHex>:<hashHex> formatting.";
     }
+    if (isProductionEnv() && !isDatabaseConfigured()) {
+      return "DATABASE_URL is required in production as the authoritative admin session revocation store.";
+    }
     return null;
   }
 
@@ -187,26 +190,42 @@ export async function revokeAdminSession(session: AdminSession): Promise<void> {
   pruneInMemoryRevocations(nowSec);
   revokedInMemorySessions.set(session.jti, session.exp);
 
-  const persistenceErrors: string[] = [];
+  const hasDb = isDatabaseConfigured();
+  const hasRedis = isRedisRateLimitConfigured();
 
-  if (isRedisRateLimitConfigured()) {
+  if (isProductionEnv() && !hasDb) {
+    console.error(
+      "[AdminAuth] Refusing logout revocation in production without authoritative PostgreSQL (DATABASE_URL)."
+    );
+    throw new Error("DATABASE_URL is required in production for durable session revocation.");
+  }
+
+  const persistenceErrors: string[] = [];
+  let redisPersisted = false;
+  let dbPersisted = false;
+
+  if (hasRedis) {
     const redis = getRedisClient();
     if (redis) {
       try {
         await redis.set(`${REVOKED_SESSION_REDIS_PREFIX}${session.jti}`, "1", {
           ex: ttlSec,
         });
+        redisPersisted = true;
       } catch (error) {
         const msg = error instanceof Error ? error.message : "Redis error";
         persistenceErrors.push(`redis: ${msg}`);
       }
+    } else {
+      persistenceErrors.push("redis: client unavailable");
     }
   }
 
-  if (isDatabaseConfigured()) {
+  if (hasDb) {
     const prisma = getPrismaClient();
-    const table = (prisma as { revokedAdminSession?: { upsert: (args: unknown) => Promise<unknown> } } | null)
-      ?.revokedAdminSession;
+    const table = (
+      prisma as { revokedAdminSession?: { upsert: (args: unknown) => Promise<unknown> } } | null
+    )?.revokedAdminSession;
     if (table) {
       try {
         await table.upsert({
@@ -217,24 +236,28 @@ export async function revokeAdminSession(session: AdminSession): Promise<void> {
             expiresAt: new Date(session.exp * 1000),
           },
         });
+        dbPersisted = true;
       } catch (error) {
         const msg = error instanceof Error ? error.message : "Database error";
         persistenceErrors.push(`db: ${msg}`);
       }
-    } else if (prisma) {
+    } else {
       persistenceErrors.push("db: revokedAdminSession model is unavailable");
     }
   }
 
   if (persistenceErrors.length > 0) {
     console.error(
-      `[AdminAuth] Failed to persist session revocation: ${persistenceErrors.join("; ")}`
+      `[AdminAuth] Session revocation persistence issue: ${persistenceErrors.join("; ")}`
     );
-    const configuredBackends =
-      Number(isRedisRateLimitConfigured()) + Number(isDatabaseConfigured());
-    if (configuredBackends > 0 && persistenceErrors.length >= configuredBackends) {
-      throw new Error("Unable to persist session revocation.");
-    }
+  }
+
+  // PostgreSQL is authoritative whenever configured: Redis success alone must not mask DB failure.
+  if (hasDb && !dbPersisted) {
+    throw new Error("Unable to persist session revocation.");
+  }
+  if (!hasDb && hasRedis && !redisPersisted) {
+    throw new Error("Unable to persist session revocation.");
   }
 }
 
@@ -246,6 +269,17 @@ export async function isAdminSessionRevoked(
     return true;
   }
 
+  const hasDb = isDatabaseConfigured();
+  const hasRedis = isRedisRateLimitConfigured();
+
+  // Production requires PostgreSQL as the authoritative durable store (Redis-only or memory-only fails closed).
+  if (isProductionEnv() && !hasDb) {
+    console.error(
+      "[AdminAuth] Failing closed: PostgreSQL (DATABASE_URL) is required in production for session revocation."
+    );
+    return true;
+  }
+
   const memExp = revokedInMemorySessions.get(jti);
   if (typeof memExp === "number") {
     if (memExp > nowSec) {
@@ -254,10 +288,8 @@ export async function isAdminSessionRevoked(
     revokedInMemorySessions.delete(jti);
   }
 
-  let checkedRedis = false;
   let redisHealthy = false;
-  if (isRedisRateLimitConfigured()) {
-    checkedRedis = true;
+  if (hasRedis) {
     const redis = getRedisClient();
     if (redis) {
       try {
@@ -276,9 +308,8 @@ export async function isAdminSessionRevoked(
     }
   }
 
-  let checkedDb = false;
-  let dbHealthy = false;
-  if (isDatabaseConfigured()) {
+  // When DATABASE_URL is configured, PostgreSQL is authoritative — never accept a Redis miss if DB is unreachable.
+  if (hasDb) {
     const prisma = getPrismaClient();
     const table = (
       prisma as {
@@ -288,30 +319,42 @@ export async function isAdminSessionRevoked(
       } | null
     )?.revokedAdminSession;
 
-    if (table) {
-      checkedDb = true;
-      try {
-        const record = await table.findUnique({
-          where: { jti },
-          select: { jti: true },
-        });
-        dbHealthy = true;
-        if (record) {
-          revokedInMemorySessions.set(jti, nowSec + SESSION_TTL_SECONDS);
-          return true;
+    if (!table) {
+      console.error("[AdminAuth] Failing closed: PostgreSQL revocation table is unavailable.");
+      return true;
+    }
+
+    try {
+      const record = await table.findUnique({
+        where: { jti },
+        select: { jti: true },
+      });
+      if (record) {
+        revokedInMemorySessions.set(jti, nowSec + SESSION_TTL_SECONDS);
+        if (hasRedis) {
+          const redis = getRedisClient();
+          if (redis) {
+            void redis
+              .set(`${REVOKED_SESSION_REDIS_PREFIX}${jti}`, "1", {
+                ex: SESSION_TTL_SECONDS,
+              })
+              .catch(() => {
+                // Best-effort cache backfill when PostgreSQL confirms revocation
+              });
+          }
         }
-      } catch (error) {
-        const msg = error instanceof Error ? error.message : "Database lookup failed";
-        console.error(`[AdminAuth] Database revocation check failed: ${msg}`);
+        return true;
       }
-    } else if (prisma) {
-      checkedDb = true;
-      console.error("[AdminAuth] Database revocation table is unavailable.");
+      return false;
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : "Database lookup failed";
+      console.error(`[AdminAuth] Failing closed on PostgreSQL revocation check: ${msg}`);
+      return true;
     }
   }
 
-  // Fail closed when a configured revocation backend cannot be verified.
-  if ((checkedRedis || checkedDb) && !redisHealthy && !dbHealthy) {
+  // Redis-only mode: fail closed if Redis cannot be verified.
+  if (hasRedis && !redisHealthy) {
     return true;
   }
 

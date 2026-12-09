@@ -3,6 +3,10 @@ import path from "node:path";
 
 const PRIVATE_ASSET_ROOT = path.resolve(process.cwd(), "assets", "private");
 const DEFAULT_ASSET_TTL_SECONDS = 300; // 5 minutes
+const MIN_ASSET_SECRET_LENGTH = 32;
+
+const WEAK_ASSET_SECRET_PATTERN =
+  /(changeme|change-me|default|dev-secret|dev_secret|development|example|placeholder|replace-me|your-secret|test-admin-secret|test-secret|secret123|12345678)/i;
 
 const ALLOWED_MIME_TYPES: Record<string, string> = {
   ".png": "image/png",
@@ -11,14 +15,28 @@ const ALLOWED_MIME_TYPES: Record<string, string> = {
   ".webp": "image/webp",
 };
 
+function isStrongAssetSecret(secret: string | undefined): secret is string {
+  if (!secret) return false;
+  const trimmed = secret.trim();
+  if (trimmed.length < MIN_ASSET_SECRET_LENGTH) return false;
+  if (new Set(trimmed).size < 8) return false;
+  if (process.env.NODE_ENV === "production" && WEAK_ASSET_SECRET_PATTERN.test(trimmed)) {
+    return false;
+  }
+  return true;
+}
+
+// Strict key separation: never fall back to ADMIN_SESSION_SECRET.
 function getAssetSigningSecret(): string | null {
-  const secret =
-    process.env.ASSET_SIGNING_SECRET?.trim() ||
-    process.env.ADMIN_SESSION_SECRET?.trim();
-  if (!secret || secret.length < 32) {
+  const secret = process.env.ASSET_SIGNING_SECRET?.trim();
+  if (!isStrongAssetSecret(secret)) {
     return null;
   }
   return secret;
+}
+
+export function isAssetSigningConfigured(): boolean {
+  return getAssetSigningSecret() !== null;
 }
 
 export function normalizeAssetSegments(

@@ -1,6 +1,6 @@
 export type DeaDiagram = {
   id: string;
-  src: string;
+  privatePath: string;
   alt: string;
   title: string;
   caption: string;
@@ -31,7 +31,7 @@ export const deaData = {
     alt: "DEA Made in Italy logo",
   },
   productImage: {
-    src: "/dea/dea-motor.png",
+    privatePath: "dea/dea-motor.png",
     alt: "DEA Italian-made 24V DC sliding gate motor unit",
   },
   summary:
@@ -45,7 +45,7 @@ export const deaData = {
   diagrams: [
     {
       id: "motor-overview",
-      src: "/dea/dea-600-dc24-overview.jpg",
+      privatePath: "dea/dea-600-dc24-overview.jpg",
       alt: "DEA Italian-made 24V DC sliding gate motor overview diagram showing cover, digital display, magnetic limit switch, manual release, 24V DC motor, all-metal gears, and battery kit",
       title: "Sliding Gate Motor Overview",
       caption:
@@ -53,7 +53,7 @@ export const deaData = {
     },
     {
       id: "control-board",
-      src: "/dea/dea-control-board-overview.jpg",
+      privatePath: "dea/dea-control-board-overview.jpg",
       alt: "DEA 24V universal control board overview diagram showing digital display, power inputs, motor connections, and terminal blocks",
       title: "Universal 24V Control Board Overview",
       caption:
@@ -61,7 +61,7 @@ export const deaData = {
     },
     {
       id: "wiring-example",
-      src: "/dea/dea-wiring-example.png",
+      privatePath: "dea/dea-wiring-example.png",
       alt: "DEA sliding gate wiring example diagram showing column photocells, operator, safety edge, flashing light, keyswitch, and junction box cable layout",
       title: "Site Wiring Example",
       caption:
@@ -69,7 +69,7 @@ export const deaData = {
     },
     {
       id: "dimensions",
-      src: "/dea/dea-dimensions.jpg",
+      privatePath: "dea/dea-dimensions.jpg",
       alt: "DEA electric sliding gate motor dimensions diagram showing 340 mm height, 261 mm width, 198 mm depth, 261 x 149 mm mounting plate, and 450 x 350 x 200 mm foundation",
       title: "Dimensions & Foundation Layout",
       caption:

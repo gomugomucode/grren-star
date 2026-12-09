@@ -5,7 +5,9 @@ import { useForm } from "react-hook-form";
 import { AlertCircle, CheckCircle2, ChevronDown, Loader2, Send } from "lucide-react";
 import { motion } from "framer-motion";
 import OrderButtons from "@/components/OrderButtons";
+import TurnstileWidget from "@/components/TurnstileWidget";
 import { getTelLink, siteConfig } from "@/lib/site-config";
+import type { TurnstileClientConfig } from "@/lib/turnstile";
 
 interface ContactFormInputs {
   name: string;
@@ -34,11 +36,17 @@ const productOptions = [
   "Other / General Enquiry",
 ];
 
-export default function ContactForm() {
+interface ContactFormProps {
+  turnstileConfig?: TurnstileClientConfig;
+}
+
+export default function ContactForm({ turnstileConfig }: ContactFormProps = {}) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitSuccess, setSubmitSuccess] = useState(false);
   const [deliverySummary, setDeliverySummary] = useState<string | null>(null);
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const [turnstileResetNonce, setTurnstileResetNonce] = useState(0);
 
   const {
     register,
@@ -47,7 +55,23 @@ export default function ContactForm() {
     reset,
   } = useForm<ContactFormInputs>();
 
+  const turnstileMisconfigured = Boolean(turnstileConfig?.misconfigured);
+  const turnstileEnabled = Boolean(
+    !turnstileMisconfigured && turnstileConfig?.enabled && turnstileConfig.siteKey
+  );
+
   const onSubmit = async (data: ContactFormInputs) => {
+    if (turnstileMisconfigured) {
+      setSubmitError(
+        "Bot verification is misconfigured on this site. Please call or WhatsApp us directly."
+      );
+      return;
+    }
+    if (turnstileEnabled && !turnstileToken.trim()) {
+      setSubmitError("Please complete the security check before submitting.");
+      return;
+    }
+
     setIsSubmitting(true);
     setSubmitError(null);
     setDeliverySummary(null);
@@ -55,19 +79,36 @@ export default function ContactForm() {
       const res = await fetch("/api/leads", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...data, source: "contact_page" }),
+        body: JSON.stringify({
+          ...data,
+          source: "contact_page",
+          ...(turnstileToken ? { turnstileToken } : {}),
+        }),
       });
       const result = (await res.json()) as {
         message?: string;
         persisted?: boolean;
         databaseStatus?: string;
         emailStatus?: string;
+        resetTurnstile?: boolean;
       };
-      if (!res.ok) throw new Error(result.message || "Submission failed.");
+      if (!res.ok) {
+        if (turnstileEnabled) {
+          setTurnstileResetNonce((prev) => prev + 1);
+          setTurnstileToken("");
+        }
+        throw new Error(result.message || "Submission failed.");
+      }
       setDeliverySummary(result.message || null);
       setSubmitSuccess(true);
+      setTurnstileResetNonce((prev) => prev + 1);
+      setTurnstileToken("");
       reset();
     } catch (err: unknown) {
+      if (turnstileEnabled) {
+        setTurnstileResetNonce((prev) => prev + 1);
+        setTurnstileToken("");
+      }
       setSubmitError(err instanceof Error ? err.message : "An unexpected error occurred.");
     } finally {
       setIsSubmitting(false);
@@ -273,11 +314,23 @@ export default function ContactForm() {
                   />
                 </div>
 
+                <TurnstileWidget
+                  enabled={turnstileEnabled}
+                  siteKey={turnstileConfig?.siteKey}
+                  misconfigured={turnstileConfig?.misconfigured}
+                  misconfigurationReason={turnstileConfig?.misconfigurationReason}
+                  resetNonce={turnstileResetNonce}
+                  onTokenChange={(token) => {
+                    setTurnstileToken(token);
+                    if (token) setSubmitError(null);
+                  }}
+                />
+
                 <div className="pt-6">
                   <button
                     type="submit"
-                    disabled={isSubmitting}
-                    className="interactive w-full inline-flex items-center justify-center gap-3 py-4 px-8 bg-slate-900 hover:bg-green-700 disabled:bg-slate-400 text-white font-semibold text-sm rounded-xl transition-all duration-300 shadow-lg hover:shadow-green-700/20"
+                    disabled={isSubmitting || turnstileMisconfigured}
+                    className="interactive w-full inline-flex items-center justify-center gap-3 py-4 px-8 bg-slate-900 hover:bg-green-700 disabled:bg-slate-400 disabled:cursor-not-allowed text-white font-semibold text-sm rounded-xl transition-all duration-300 shadow-lg hover:shadow-green-700/20"
                   >
                     {isSubmitting ? (
                       <><Loader2 className="h-5 w-5 animate-spin" /> Transmitting...</>

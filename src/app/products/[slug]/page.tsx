@@ -144,21 +144,27 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
                 <p className="mt-5 text-base sm:text-lg leading-relaxed text-slate-600 font-light">{product.description}</p>
                 <p className="mt-3 text-sm sm:text-base leading-relaxed text-slate-500 font-light">{product.details}</p>
 
-                {product.brochure ? (
-                  <div className="mt-6">
+                <div className="mt-6 flex flex-wrap items-center gap-3">
+                  <Link
+                    href="/contact#rfq"
+                    className="inline-flex items-center gap-2 rounded-xl bg-green-700 hover:bg-green-800 px-5 py-3 text-sm font-semibold text-white transition-colors"
+                  >
+                    Request Formal Quote (RFQ)
+                  </Link>
+                  {product.brochure ? (
                     <a
                       href={product.brochure.url}
                       target={isManufacturerBrochure ? "_blank" : undefined}
                       rel={isManufacturerBrochure ? "noopener noreferrer" : undefined}
                       download={isManufacturerBrochure ? undefined : true}
-                      className="inline-flex items-center gap-2 rounded-xl bg-slate-900 hover:bg-green-700 px-5 py-3 text-sm font-semibold text-white transition-colors"
+                      className="inline-flex items-center gap-2 rounded-xl bg-slate-900 hover:bg-slate-800 px-5 py-3 text-sm font-semibold text-white transition-colors"
                     >
                       <FileDown className="h-4 w-4" />
                       {brochureLabel}
                       {isManufacturerBrochure ? <ExternalLink className="h-3.5 w-3.5" /> : null}
                     </a>
-                  </div>
-                ) : null}
+                  ) : null}
+                </div>
 
                 <div className="mt-8 grid grid-cols-3 gap-3">
                   {[

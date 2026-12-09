@@ -10,7 +10,11 @@ import {
   hashPayloadFingerprint,
   releaseSubmissionFingerprint,
 } from "@/lib/rate-limit";
-import { verifyTurnstileToken } from "@/lib/turnstile";
+import {
+  getTurnstileFailureMessage,
+  isTurnstileConfigErrorReason,
+  verifyTurnstileToken,
+} from "@/lib/turnstile";
 import { isHoneypotTriggered, parseJsonRequestBody } from "@/lib/validation";
 
 const SUBMISSION_BURST_LIMIT = 5;
@@ -139,15 +143,17 @@ export async function handlePublicSubmission<
     remoteIp: clientIp,
   });
   if (!turnstile.ok) {
+    const isConfigError = isTurnstileConfigErrorReason(turnstile.reason);
     console.warn(
       `[Security][${namespace}] Rejected failed Turnstile challenge (reason=${turnstile.reason ?? "unknown"}, ipHash=${ipHash.slice(0, 12)})`
     );
     return NextResponse.json(
       {
         success: false,
-        message: "Bot verification failed. Please refresh and try again.",
+        message: getTurnstileFailureMessage(turnstile.reason),
+        resetTurnstile: true,
       },
-      { status: 403 }
+      { status: isConfigError ? 503 : 403 }
     );
   }
 

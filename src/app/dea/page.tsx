@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   ChevronRight,
   Cpu,
+  Lock,
   MessageCircle,
   Phone,
 } from "lucide-react";
@@ -13,7 +14,10 @@ import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import DeaSpecsTable from "@/components/DeaSpecsTable";
 import { deaData } from "@/data/dea";
+import { createSignedAssetUrl } from "@/lib/signed-assets";
 import { getTelLink, getWhatsAppLink, siteConfig } from "@/lib/site-config";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: `${deaData.title} (${deaData.model}) | ${siteConfig.name}`,
@@ -27,7 +31,7 @@ export const metadata: Metadata = {
     url: new URL("/dea", siteConfig.siteUrl),
     siteName: siteConfig.name,
     type: "website",
-    images: [deaData.diagrams[0].src],
+    images: [deaData.logo.src],
   },
 };
 
@@ -36,6 +40,12 @@ export default function DeaPage() {
   const controlBoardDiagram = deaData.diagrams[1];
   const wiringDiagram = deaData.diagrams[2];
   const dimensionsDiagram = deaData.diagrams[3];
+
+  const motorDiagramSrc = createSignedAssetUrl(motorDiagram.privatePath);
+  const controlBoardDiagramSrc = createSignedAssetUrl(controlBoardDiagram.privatePath);
+  const wiringDiagramSrc = createSignedAssetUrl(wiringDiagram.privatePath);
+  const dimensionsDiagramSrc = createSignedAssetUrl(dimensionsDiagram.privatePath);
+  const productImageSrc = createSignedAssetUrl(deaData.productImage.privatePath);
   const whatsappMessage = `Hello ${siteConfig.name}, I would like pricing and availability for the ${deaData.title} (${deaData.model}).`;
 
   return (
@@ -121,14 +131,24 @@ export default function DeaPage() {
               </div>
 
               <div className="relative aspect-[16/10] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-lg p-3">
-                <Image
-                  src={motorDiagram.src}
-                  alt={motorDiagram.alt}
-                  fill
-                  priority
-                  className="object-contain p-3"
-                  sizes="(max-width: 1024px) 100vw, 50vw"
-                />
+                {motorDiagramSrc ? (
+                  <Image
+                    src={motorDiagramSrc}
+                    alt={motorDiagram.alt}
+                    fill
+                    unoptimized
+                    priority
+                    className="object-contain p-3"
+                    sizes="(max-width: 1024px) 100vw, 50vw"
+                  />
+                ) : (
+                  <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-center px-6 text-slate-500">
+                    <Lock className="h-6 w-6 text-slate-400" />
+                    <span className="text-xs font-medium">
+                      Protected diagram unavailable until ASSET_SIGNING_SECRET is configured.
+                    </span>
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -171,13 +191,23 @@ export default function DeaPage() {
             <div className="grid grid-cols-1 lg:grid-cols-[1.05fr_0.95fr] gap-10 lg:items-start">
               <div className="rounded-2xl border border-slate-200 bg-white p-3 sm:p-4 shadow-sm">
                 <div className="relative aspect-[16/10] w-full overflow-hidden rounded-xl bg-white">
-                  <Image
-                    src={controlBoardDiagram.src}
-                    alt={controlBoardDiagram.alt}
-                    fill
-                    className="object-contain p-2"
-                    sizes="(max-width: 1024px) 100vw, 52vw"
-                  />
+                  {controlBoardDiagramSrc ? (
+                    <Image
+                      src={controlBoardDiagramSrc}
+                      alt={controlBoardDiagram.alt}
+                      fill
+                      unoptimized
+                      className="object-contain p-2"
+                      sizes="(max-width: 1024px) 100vw, 52vw"
+                    />
+                  ) : (
+                    <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-center px-6 text-slate-500">
+                      <Lock className="h-6 w-6 text-slate-400" />
+                      <span className="text-xs font-medium">
+                        Protected diagram unavailable until ASSET_SIGNING_SECRET is configured.
+                      </span>
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -242,13 +272,23 @@ export default function DeaPage() {
             <div className="grid grid-cols-1 lg:grid-cols-[1.2fr_0.8fr] gap-8 items-start">
               <div className="rounded-2xl border border-slate-200 bg-white p-3 sm:p-4 shadow-sm">
                 <div className="relative aspect-[16/7] w-full overflow-hidden rounded-xl bg-white">
-                  <Image
-                    src={wiringDiagram.src}
-                    alt={wiringDiagram.alt}
-                    fill
-                    className="object-contain p-2"
-                    sizes="(max-width: 1024px) 100vw, 60vw"
-                  />
+                  {wiringDiagramSrc ? (
+                    <Image
+                      src={wiringDiagramSrc}
+                      alt={wiringDiagram.alt}
+                      fill
+                      unoptimized
+                      className="object-contain p-2"
+                      sizes="(max-width: 1024px) 100vw, 60vw"
+                    />
+                  ) : (
+                    <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-center px-6 text-slate-500">
+                      <Lock className="h-6 w-6 text-slate-400" />
+                      <span className="text-xs font-medium">
+                        Protected diagram unavailable until ASSET_SIGNING_SECRET is configured.
+                      </span>
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -322,25 +362,45 @@ export default function DeaPage() {
             <div className="grid grid-cols-1 lg:grid-cols-[0.85fr_1.15fr] gap-6 items-stretch">
               <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm flex items-center justify-center">
                 <div className="relative aspect-[3/4] w-full max-w-[300px] overflow-hidden rounded-xl bg-white">
-                  <Image
-                    src={deaData.productImage.src}
-                    alt={deaData.productImage.alt}
-                    fill
-                    className="object-contain p-2"
-                    sizes="(max-width: 1024px) 100vw, 320px"
-                  />
+                  {productImageSrc ? (
+                    <Image
+                      src={productImageSrc}
+                      alt={deaData.productImage.alt}
+                      fill
+                      unoptimized
+                      className="object-contain p-2"
+                      sizes="(max-width: 1024px) 100vw, 320px"
+                    />
+                  ) : (
+                    <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-center px-4 text-slate-500">
+                      <Lock className="h-6 w-6 text-slate-400" />
+                      <span className="text-xs font-medium">
+                        Protected image unavailable until ASSET_SIGNING_SECRET is configured.
+                      </span>
+                    </div>
+                  )}
                 </div>
               </div>
 
               <div className="rounded-2xl border border-slate-200 bg-white p-3 sm:p-5 shadow-sm">
                 <div className="relative aspect-[1/1] sm:aspect-[11/10] w-full overflow-hidden rounded-xl bg-white">
-                  <Image
-                    src={dimensionsDiagram.src}
-                    alt={dimensionsDiagram.alt}
-                    fill
-                    className="object-contain p-2"
-                    sizes="(max-width: 1024px) 100vw, 55vw"
-                  />
+                  {dimensionsDiagramSrc ? (
+                    <Image
+                      src={dimensionsDiagramSrc}
+                      alt={dimensionsDiagram.alt}
+                      fill
+                      unoptimized
+                      className="object-contain p-2"
+                      sizes="(max-width: 1024px) 100vw, 55vw"
+                    />
+                  ) : (
+                    <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-center px-6 text-slate-500">
+                      <Lock className="h-6 w-6 text-slate-400" />
+                      <span className="text-xs font-medium">
+                        Protected diagram unavailable until ASSET_SIGNING_SECRET is configured.
+                      </span>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>

@@ -12,6 +12,23 @@ jest.mock("@upstash/redis", () => ({
   })),
 }));
 
+const mockRevokedUpsert = jest.fn();
+const mockRevokedFindUnique = jest.fn();
+
+jest.mock("../../lib/prisma", () => ({
+  __esModule: true,
+  isDatabaseConfigured: () => Boolean(process.env.DATABASE_URL?.trim()),
+  getPrismaClient: () =>
+    process.env.DATABASE_URL?.trim()
+      ? {
+          revokedAdminSession: {
+            upsert: (...args: unknown[]) => mockRevokedUpsert(...args),
+            findUnique: (...args: unknown[]) => mockRevokedFindUnique(...args),
+          },
+        }
+      : null,
+}));
+
 import {
   ADMIN_SESSION_COOKIE,
   createAdminSessionToken,
@@ -32,6 +49,10 @@ describe("admin authentication and session helpers", () => {
 
   beforeEach(() => {
     resetInMemoryRevokedSessions();
+    mockRedisGet.mockReset();
+    mockRedisSet.mockReset();
+    mockRevokedUpsert.mockReset();
+    mockRevokedFindUnique.mockReset();
     process.env = { ...originalEnv };
     delete process.env.ADMIN_SESSION_SECRET;
     delete process.env.ADMIN_PASSWORD;
@@ -83,8 +104,12 @@ describe("admin authentication and session helpers", () => {
     expect(isAdminAuthConfigured()).toBe(false);
     expect(verifyAdminPassword("PlaintextProdPassword123!")).toBe(false);
 
-    // Properly configured production uses ADMIN_PASSWORD_HASH + strong secret
+    // Strong secret + password hash WITHOUT a durable store fails closed in production
     process.env.ADMIN_PASSWORD_HASH = createScryptPasswordHash("ProdPass!2026");
+    expect(isAdminAuthConfigured()).toBe(false);
+
+    // Properly configured production uses ADMIN_PASSWORD_HASH + strong secret + durable store
+    process.env.DATABASE_URL = "postgresql://user:pass@localhost:5432/greenstar";
     expect(isAdminAuthConfigured()).toBe(true);
     expect(verifyAdminPassword("ProdPass!2026")).toBe(true);
     expect(verifyAdminPassword("PlaintextProdPassword123!")).toBe(false);
@@ -222,5 +247,163 @@ describe("admin authentication and session helpers", () => {
         })
       )
     ).toBe(true);
+  });
+
+  describe("durable revocation store guarantees (Phase 2)", () => {
+    beforeEach(() => {
+      process.env.ADMIN_SESSION_SECRET = "9vK$2mQ8xR4pZ7wN1cB6tH3jL5yD8fG0";
+      process.env.ADMIN_PASSWORD_HASH = createScryptPasswordHash("ProdPass!2026");
+    });
+
+    it("1. fails logout when Redis succeeds but authoritative PostgreSQL fails", async () => {
+      const errSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+      process.env.DATABASE_URL = "postgresql://user:pass@localhost:5432/greenstar";
+      process.env.UPSTASH_REDIS_REST_URL = "https://redis.invalid";
+      process.env.UPSTASH_REDIS_REST_TOKEN = "token";
+
+      mockRedisSet.mockResolvedValue("OK");
+      mockRevokedUpsert.mockRejectedValue(new Error("PostgreSQL write error"));
+
+      const token = createAdminSessionToken();
+      const session = verifyAdminSessionToken(token)!;
+
+      await expect(revokeAdminSession(session)).rejects.toThrow(
+        "Unable to persist session revocation."
+      );
+      errSpy.mockRestore();
+    });
+
+    it("2. succeeds logout when Redis fails but authoritative PostgreSQL succeeds", async () => {
+      const errSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+      process.env.DATABASE_URL = "postgresql://user:pass@localhost:5432/greenstar";
+      process.env.UPSTASH_REDIS_REST_URL = "https://redis.invalid";
+      process.env.UPSTASH_REDIS_REST_TOKEN = "token";
+
+      const dbStore = new Set<string>();
+      mockRedisSet.mockRejectedValue(new Error("Redis timeout"));
+      mockRedisGet.mockRejectedValue(new Error("Redis timeout"));
+      mockRevokedUpsert.mockImplementation(async ({ create }: { create: { jti: string } }) => {
+        dbStore.add(create.jti);
+        return create;
+      });
+      mockRevokedFindUnique.mockImplementation(async ({ where }: { where: { jti: string } }) =>
+        dbStore.has(where.jti) ? { jti: where.jti } : null
+      );
+
+      const token = createAdminSessionToken()!;
+      const session = verifyAdminSessionToken(token)!;
+
+      await expect(revokeAdminSession(session)).resolves.toBeUndefined();
+      resetInMemoryRevokedSessions();
+
+      await expect(isAdminSessionRevoked(session.jti)).resolves.toBe(true);
+      errSpy.mockRestore();
+    });
+
+    it("3. fails both logout and session verification closed when both Redis and DB fail", async () => {
+      const errSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+      process.env.DATABASE_URL = "postgresql://user:pass@localhost:5432/greenstar";
+      process.env.UPSTASH_REDIS_REST_URL = "https://redis.invalid";
+      process.env.UPSTASH_REDIS_REST_TOKEN = "token";
+
+      mockRedisSet.mockRejectedValue(new Error("Redis down"));
+      mockRedisGet.mockRejectedValue(new Error("Redis down"));
+      mockRevokedUpsert.mockRejectedValue(new Error("DB down"));
+      mockRevokedFindUnique.mockRejectedValue(new Error("DB down"));
+
+      const token = createAdminSessionToken()!;
+      const session = verifyAdminSessionToken(token)!;
+
+      await expect(revokeAdminSession(session)).rejects.toThrow(
+        "Unable to persist session revocation."
+      );
+      resetInMemoryRevokedSessions();
+      await expect(isAdminSessionRevoked(session.jti)).resolves.toBe(true);
+      errSpy.mockRestore();
+    });
+
+    it("4 & 7. rejects replayed logged-out session even after Redis restarts and evicts keys", async () => {
+      process.env.DATABASE_URL = "postgresql://user:pass@localhost:5432/greenstar";
+      process.env.UPSTASH_REDIS_REST_URL = "https://redis.invalid";
+      process.env.UPSTASH_REDIS_REST_TOKEN = "token";
+
+      const redisCache = new Map<string, string>();
+      const dbStore = new Set<string>();
+      mockRedisSet.mockImplementation(async (key: string, val: string) => {
+        redisCache.set(key, val);
+        return "OK";
+      });
+      mockRedisGet.mockImplementation(async (key: string) => redisCache.get(key) ?? null);
+      mockRevokedUpsert.mockImplementation(async ({ create }: { create: { jti: string } }) => {
+        dbStore.add(create.jti);
+        return create;
+      });
+      mockRevokedFindUnique.mockImplementation(async ({ where }: { where: { jti: string } }) =>
+        dbStore.has(where.jti) ? { jti: where.jti } : null
+      );
+
+      const token = createAdminSessionToken()!;
+      const session = verifyAdminSessionToken(token)!;
+      await revokeAdminSession(session);
+
+      // Simulate Redis restart/eviction and fresh Node worker process
+      redisCache.clear();
+      resetInMemoryRevokedSessions();
+
+      const replayReq = new Request("http://localhost:3000/api/admin/leads", {
+        headers: { cookie: `${ADMIN_SESSION_COOKIE}=${token}` },
+      });
+      const auth = await requireAdminRequest(replayReq);
+      expect(auth.authorized).toBe(false);
+      if (!auth.authorized) {
+        expect(auth.response.status).toBe(401);
+      }
+    });
+
+    it("5. fails closed if Redis misses and database becomes unavailable after logout", async () => {
+      const errSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+      process.env.DATABASE_URL = "postgresql://user:pass@localhost:5432/greenstar";
+      process.env.UPSTASH_REDIS_REST_URL = "https://redis.invalid";
+      process.env.UPSTASH_REDIS_REST_TOKEN = "token";
+
+      const token = createAdminSessionToken()!;
+      const session = verifyAdminSessionToken(token)!;
+
+      // Redis responds cleanly with a cache miss (e.g. post-eviction), DB fails
+      mockRedisGet.mockResolvedValue(null);
+      mockRevokedFindUnique.mockRejectedValue(new Error("Connection terminated"));
+
+      await expect(isAdminSessionRevoked(session.jti)).resolves.toBe(true);
+      errSpy.mockRestore();
+    });
+
+    it("6. refuses production auth, Redis-only revocation, and memory fallback when DATABASE_URL is absent", async () => {
+      const errSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+      Object.defineProperty(process.env, "NODE_ENV", {
+        value: "production",
+        configurable: true,
+      });
+
+      const token = createAdminSessionToken()!;
+      const session = verifyAdminSessionToken(token)!;
+
+      // Neither DB nor Redis configured in production
+      expect(isAdminAuthConfigured()).toBe(false);
+      await expect(revokeAdminSession(session)).rejects.toThrow(
+        "DATABASE_URL is required in production for durable session revocation."
+      );
+      await expect(isAdminSessionRevoked(session.jti)).resolves.toBe(true);
+
+      // Redis-only without PostgreSQL is ALSO non-durable and rejected in production
+      process.env.UPSTASH_REDIS_REST_URL = "https://redis.invalid";
+      process.env.UPSTASH_REDIS_REST_TOKEN = "token";
+      expect(isAdminAuthConfigured()).toBe(false);
+      await expect(revokeAdminSession(session)).rejects.toThrow(
+        "DATABASE_URL is required in production for durable session revocation."
+      );
+      await expect(isAdminSessionRevoked(session.jti)).resolves.toBe(true);
+
+      errSpy.mockRestore();
+    });
   });
 });

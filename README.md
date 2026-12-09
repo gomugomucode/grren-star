@@ -76,9 +76,10 @@ Generate a strong session secret and `scrypt` password hash without placing your
 npm run admin:credentials
 ```
 
-**Redis failure behavior for `/admin`:**
-- **Session revocation lookup (`isAdminSessionRevoked`):** When Upstash Redis is configured and unreachable, verification falls back to PostgreSQL (`RevokedAdminSession` if `DATABASE_URL` is configured). If no configured revocation store can be verified, session checks **fail closed** (`401` Unauthorized) so logged-out sessions cannot replay.
-- **Logout revocation (`POST /api/admin/logout`):** Writes revocation `jti` to Redis and PostgreSQL (`RevokedAdminSession`). If all configured persistent revocation stores fail, `/api/admin/logout` clears the browser cookie (`Max-Age=0`) and returns HTTP `503`.
+**Session revocation & Redis failure behavior for `/admin`:**
+- **PostgreSQL required in production:** When `NODE_ENV=production`, `isAdminAuthConfigured()` requires `DATABASE_URL` as the authoritative session revocation store (`RevokedAdminSession`). Redis-only or process-local revocation is rejected in production (`503` on login/protected routes).
+- **Authoritative store (`RevokedAdminSession`):** `POST /api/admin/logout` writes to Redis (best-effort cache) and must persist in PostgreSQL; if PostgreSQL fails (even if Redis succeeded), logout clears the browser cookie (`Max-Age=0`) and returns HTTP `503`.
+- **Verification fail-closed guarantee (`isAdminSessionRevoked`):** When Redis misses, evicts keys, or is unavailable after restart, verification still queries PostgreSQL and fails closed (`401` Unauthorized) if PostgreSQL is unreachable.
 - **Login rate limiting:** When Redis is unavailable, `POST /api/admin/login` logs once in production and safely degrades to the process-local fixed-window counter without failing closed on network blips.
 
 ### 5. Run the development server
@@ -184,10 +185,18 @@ npx prisma migrate deploy
 
 When neither PostgreSQL nor SMTP is configured, `/api/leads` and `/api/rfq` fail closed with HTTP `503`.
 
-## Asset Security & Cloudflare Free-Tier Setup
+## Asset Security, Turnstile, SMTP & Content Security Policy
 
-- High-resolution product and DEA originals are stored outside `public/` under `assets/private/` and served only via HMAC-signed, expiring URLs at `/api/assets/[...slug]` (`ASSET_SIGNING_SECRET`). Public web derivatives in `public/` have EXIF/XMP/IPTC metadata stripped.
-- Optional **Cloudflare Turnstile** verification activates automatically on `/api/leads` and `/api/rfq` when `TURNSTILE_SECRET_KEY` is set.
+- **Signed Protected Assets (`src/lib/signed-assets.ts`):** Protected technical/DEA diagrams live outside `public/` under `assets/private/` (bundled via `outputFileTracingIncludes` for `/api/assets/[...slug]`) and require an independent `ASSET_SIGNING_SECRET` (`>= 32` high-entropy chars; never falls back to `ADMIN_SESSION_SECRET`). Protected UI routes (`/`, `/dea`) mint per-request signed URLs via `createSignedAssetUrl()`.
+- **Cloudflare Turnstile:** Both `NEXT_PUBLIC_TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` are required together in `NODE_ENV=production` (missing or partial configuration fails closed with HTTP `503` and disables form submission). Local development without keys remains permitted for convenience unless a single key is set.
+- **SMTP Delivery & Outbox Limitations (`src/lib/mail.ts`):** Uses explicit connect/greeting/socket timeouts and pooled transporter reuse. Transient retries execute **only** on proven pre-DATA errors (or explicit `4xx` responses); ambiguous post-DATA or unknown-phase timeouts are **not** retried to prevent duplicate emails. When PostgreSQL persistence succeeds and SMTP fails (`emailStatus: "failed"`), records are preserved in Postgres (`Lead` / `RfqRequest`), though automated background retries (a persistent `NotificationOutbox` table + scheduled worker or admin Resend endpoint) are not yet implemented.
+- **PostgreSQL Pool Sizing (`src/lib/prisma.ts`):** Uses `max: 5`, `connectionTimeoutMillis: 5000`, `idleTimeoutMillis: 10000`, `allowExitOnIdle: true`, and an idle `pool.on("error")` listener suited to Neon's PgBouncer `-pooler` endpoint across serverless Vercel workers without exhausting database connections.
+- **Content Security Policy rollout (`next.config.ts`):** All routes currently emit `Content-Security-Policy-Report-Only` with `script-src 'self' https://challenges.cloudflare.com`, `style-src 'self' 'unsafe-inline'`, `img-src 'self' data: blob:`, `font-src 'self' data:`, `frame-src https://challenges.cloudflare.com`, `object-src 'none'`, and no `'unsafe-eval'`.
+  1. **Expected Report-Only violations in staging:** Next.js App Router emits inline `self.__next_f.push(...)` RSC bootstrap scripts without a nonce, so `Content-Security-Policy-Report-Only` will flag those inline script elements until nonce propagation is wired.
+  2. **Recommended Next.js 16.5.1 nonce transition (before enforcing `Content-Security-Policy`):**
+     - Create `src/proxy.ts` generating a per-request cryptographic nonce (`crypto.randomUUID()`), setting `x-nonce` on forwarded request headers and emitting `Content-Security-Policy` with `script-src 'self' 'nonce-<nonce>' 'strict-dynamic' https://challenges.cloudflare.com`.
+     - Read `(await headers()).get("x-nonce")` in dynamic `RootLayout` (note: per-request nonces require dynamic rendering; attach the nonce to `<TurnstileWidget>`/`<Script>` if needed, and verify Next.js automatically propagates `nonce` onto RSC inline chunks).
+     - Validate zero violations across `/`, `/dea`, `/products/[slug]`, `/contact#rfq`, and `/admin` in staging before replacing `Content-Security-Policy-Report-Only`.
 - Recommended Cloudflare Free-plan rules in front of deployment: enable **Bot Fight Mode**, add a **WAF Rate Limiting rule** on `/api/chat`, `/api/leads`, `/api/rfq`, and `/api/assets/*`, ensure directory listing is disabled on origin/static storage, and avoid caching `/admin/*` or `/api/*`.
 
 ## License

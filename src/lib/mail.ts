@@ -1,5 +1,14 @@
+import { createHash } from "node:crypto";
 import nodemailer from "nodemailer";
+import type { Transporter } from "nodemailer";
 import { siteConfig } from "./site-config";
+
+export const SMTP_CONNECTION_TIMEOUT_MS = 5000;
+export const SMTP_GREETING_TIMEOUT_MS = 5000;
+export const SMTP_SOCKET_TIMEOUT_MS = 10_000;
+const SMTP_RETRY_DELAY_MS = 250;
+
+let cachedTransporter: { keyHash: string; transporter: Transporter } | null = null;
 
 export interface SendRfqNotificationParams {
   name: string;
@@ -21,7 +30,7 @@ export interface SendLeadNotificationParams {
 
 export type EmailDeliveryResult =
   | { success: true; method: "smtp" }
-  | { success: false; method: "unconfigured" | "failed"; error?: string };
+  | { success: false; method: "unconfigured" | "failed"; error?: string; ambiguous?: boolean };
 
 export interface SmtpConfig {
   host: string;
@@ -88,6 +97,132 @@ export function isSmtpConfigured(): boolean {
   return getSmtpConfig() !== null;
 }
 
+export function resetMailTransporter(): void {
+  if (cachedTransporter) {
+    try {
+      cachedTransporter.transporter.close?.();
+    } catch {
+      // Ignore transporter close errors on teardown
+    }
+    cachedTransporter = null;
+  }
+}
+
+function getOrCreateTransporter(smtp: SmtpConfig): Transporter {
+  const keyHash = createHash("sha256")
+    .update(`${smtp.host}:${smtp.port}:${smtp.secure}:${smtp.user}:${smtp.pass}`)
+    .digest("hex");
+
+  if (cachedTransporter && cachedTransporter.keyHash === keyHash) {
+    return cachedTransporter.transporter;
+  }
+
+  resetMailTransporter();
+
+  const transporter = nodemailer.createTransport({
+    host: smtp.host,
+    port: smtp.port,
+    secure: smtp.secure,
+    auth: { user: smtp.user, pass: smtp.pass },
+    pool: true,
+    maxConnections: 3,
+    maxMessages: 50,
+    connectionTimeout: SMTP_CONNECTION_TIMEOUT_MS,
+    greetingTimeout: SMTP_GREETING_TIMEOUT_MS,
+    socketTimeout: SMTP_SOCKET_TIMEOUT_MS,
+  });
+
+  cachedTransporter = { keyHash, transporter };
+  return transporter;
+}
+
+const PRE_DATA_SMTP_COMMANDS = new Set([
+  "CONN",
+  "GREETING",
+  "EHLO",
+  "HELO",
+  "LHLO",
+  "STARTTLS",
+  "AUTH",
+  "MAIL FROM",
+  "RCPT TO",
+]);
+
+const PRE_CONNECT_ERROR_CODES = new Set([
+  "ECONNREFUSED",
+  "ENOTFOUND",
+  "EAI_AGAIN",
+  "EHOSTUNREACH",
+  "ENETUNREACH",
+]);
+
+const AMBIGUOUS_SOCKET_ERROR_CODES = new Set([
+  "ETIMEDOUT",
+  "ECONNRESET",
+  "ESOCKET",
+  "EPIPE",
+]);
+
+export function classifySmtpError(error: unknown): {
+  retryable: boolean;
+  ambiguous: boolean;
+} {
+  if (!error || typeof error !== "object") {
+    return { retryable: false, ambiguous: false };
+  }
+
+  const err = error as { code?: unknown; responseCode?: unknown; command?: unknown };
+  const code = typeof err.code === "string" ? err.code.toUpperCase() : "";
+  const command = typeof err.command === "string" ? err.command.toUpperCase().trim() : "";
+  const responseCode = typeof err.responseCode === "number" ? err.responseCode : 0;
+
+  // Permanent 5xx or authentication failure: never retry.
+  if (responseCode >= 500 || code === "EAUTH") {
+    return { retryable: false, ambiguous: false };
+  }
+
+  // Timeout/disconnect after DATA submission (or with unknown SMTP command phase) is ambiguous:
+  // the relay may have accepted the message, so retrying risks duplicate notifications.
+  if (command.startsWith("DATA") || command === "BDAT") {
+    if (responseCode >= 400 && responseCode < 500) {
+      // Explicit 4xx response from server means the server did not commit 250 OK.
+      return { retryable: true, ambiguous: false };
+    }
+    if (AMBIGUOUS_SOCKET_ERROR_CODES.has(code)) {
+      return { retryable: false, ambiguous: true };
+    }
+    return { retryable: false, ambiguous: false };
+  }
+
+  // Explicit pre-DATA 4xx temporary server error is safe to retry.
+  if (responseCode >= 400 && responseCode < 500) {
+    return { retryable: true, ambiguous: false };
+  }
+
+  // Pre-connect DNS/refusal errors never reached DATA acceptance.
+  if (PRE_CONNECT_ERROR_CODES.has(code)) {
+    return { retryable: true, ambiguous: false };
+  }
+
+  // Socket timeout/reset is safe to retry only if explicitly proven pre-DATA.
+  if (AMBIGUOUS_SOCKET_ERROR_CODES.has(code)) {
+    if (command && PRE_DATA_SMTP_COMMANDS.has(command)) {
+      return { retryable: true, ambiguous: false };
+    }
+    return { retryable: false, ambiguous: true };
+  }
+
+  return { retryable: false, ambiguous: false };
+}
+
+function sanitizeSmtpErrorMessage(error: unknown): string {
+  const raw = error instanceof Error ? error.message : "Unknown SMTP error";
+  return raw
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[redacted-email]")
+    .replace(/(password|pass|auth|secret|token)[=:\s]+\S+/gi, "$1=[redacted]")
+    .slice(0, 180);
+}
+
 async function deliverEmail({
   routeTag,
   subject,
@@ -106,29 +241,46 @@ async function deliverEmail({
     return { success: false, method: "unconfigured" };
   }
 
-  try {
-    const transporter = nodemailer.createTransport({
-      host: smtp.host,
-      port: smtp.port,
-      secure: smtp.secure,
-      auth: { user: smtp.user, pass: smtp.pass },
-    });
+  const mailOptions = {
+    from: `"${stripHeaderInjection(siteConfig.name)}" <${smtp.user}>`,
+    to: smtp.adminEmail,
+    ...(replyTo ? { replyTo: stripHeaderInjection(replyTo) } : {}),
+    subject: stripHeaderInjection(subject),
+    text,
+    html,
+  };
 
-    await transporter.sendMail({
-      from: `"${stripHeaderInjection(siteConfig.name)}" <${smtp.user}>`,
-      to: smtp.adminEmail,
-      ...(replyTo ? { replyTo: stripHeaderInjection(replyTo) } : {}),
-      subject: stripHeaderInjection(subject),
-      text,
-      html,
-    });
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      const transporter = getOrCreateTransporter(smtp);
+      await transporter.sendMail(mailOptions);
+      return { success: true, method: "smtp" };
+    } catch (error) {
+      const { retryable, ambiguous } = classifySmtpError(error);
+      if (attempt === 1 && retryable) {
+        resetMailTransporter();
+        await new Promise((resolve) => setTimeout(resolve, SMTP_RETRY_DELAY_MS));
+        continue;
+      }
 
-    return { success: true, method: "smtp" };
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "Unknown SMTP error";
-    console.error(`[SMTP Error][${routeTag}] Failed to deliver email: ${message}`);
-    return { success: false, method: "failed", error: message };
+      const safeMessage = sanitizeSmtpErrorMessage(error);
+      if (ambiguous) {
+        console.error(
+          `[SMTP Error][${routeTag}] Ambiguous timeout/disconnect at or after DATA phase (skipping retry to prevent duplicate email): ${safeMessage}`
+        );
+      } else {
+        console.error(`[SMTP Error][${routeTag}] Failed to deliver email: ${safeMessage}`);
+      }
+      return {
+        success: false,
+        method: "failed",
+        error: safeMessage,
+        ...(ambiguous ? { ambiguous: true } : {}),
+      };
+    }
   }
+
+  return { success: false, method: "failed", error: "SMTP delivery exhausted retries." };
 }
 
 export async function sendRfqNotification({

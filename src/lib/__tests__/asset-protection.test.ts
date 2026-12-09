@@ -22,9 +22,11 @@ import { metadata as rootMeta } from "@/app/layout";
 import { metadata as aboutMeta } from "@/app/about/page";
 import { metadata as contactMeta } from "@/app/contact/page";
 import { metadata as productsMeta } from "@/app/products/page";
+import { deaData } from "@/data/dea";
 import { resetAllRateLimits } from "@/lib/rate-limit";
 import {
   createSignedAssetUrl,
+  isAssetSigningConfigured,
   resolvePrivateAssetPath,
   verifySignedAssetParams,
 } from "@/lib/signed-assets";
@@ -102,9 +104,11 @@ describe("Website content protection, anti-scraping, and asset security", () => 
     );
     expect(expiredRes.status).toBe(403);
 
-    // Missing signing secret fails closed with 503
+    // Missing ASSET_SIGNING_SECRET fails closed with 503 even if ADMIN_SESSION_SECRET is set
     delete process.env.ASSET_SIGNING_SECRET;
-    delete process.env.ADMIN_SESSION_SECRET;
+    process.env.ADMIN_SESSION_SECRET = "9vK$2mQ8xR4pZ7wN1cB6tH3jL5yD8fG0!";
+    expect(isAssetSigningConfigured()).toBe(false);
+    expect(createSignedAssetUrl("dea/dea-motor.png", 120)).toBeNull();
     const unconfiguredRes = await getAsset(
       new Request(`http://localhost:3000${signedForMotor}`, {
         headers: { "x-vercel-forwarded-for": "198.51.100.11" },
@@ -112,6 +116,19 @@ describe("Website content protection, anti-scraping, and asset security", () => 
       { params: Promise.resolve({ slug: ["dea", "dea-motor.png"] }) }
     );
     expect(unconfiguredRes.status).toBe(503);
+
+    // Weak/placeholder ASSET_SIGNING_SECRET fails closed in production
+    Object.defineProperty(process.env, "NODE_ENV", {
+      value: "production",
+      configurable: true,
+    });
+    process.env.ASSET_SIGNING_SECRET = "change-me-asset-signing-secret-123456";
+    expect(isAssetSigningConfigured()).toBe(false);
+    expect(createSignedAssetUrl("dea/dea-motor.png", 120)).toBeNull();
+    Object.defineProperty(process.env, "NODE_ENV", {
+      value: "test",
+      configurable: true,
+    });
 
     // Valid signed URL serves real file bytes with security headers
     process.env.ASSET_SIGNING_SECRET = "9vK$2mQ8xR4pZ7wN1cB6tH3jL5yD8fG0!";
@@ -289,6 +306,23 @@ describe("Website content protection, anti-scraping, and asset security", () => 
     expect(
       fs.existsSync(path.resolve(process.cwd(), "assets/private/dea/dea-motor.png"))
     ).toBe(true);
+    expect(
+      fs.existsSync(path.resolve(process.cwd(), deaData.logo.src.replace(/^\//, "public/")))
+    ).toBe(true);
+
+    // Protected DEA diagrams live only in assets/private/ with zero duplicates under public/dea/
+    const protectedDeaPaths = [
+      deaData.productImage.privatePath,
+      ...deaData.diagrams.map((d) => d.privatePath),
+    ];
+    for (const relPath of protectedDeaPaths) {
+      expect(
+        fs.existsSync(path.resolve(process.cwd(), "assets/private", relPath))
+      ).toBe(true);
+      expect(
+        fs.existsSync(path.resolve(process.cwd(), "public", relPath))
+      ).toBe(false);
+    }
 
     // Every raster image under public/ has EXIF/XMP/IPTC metadata stripped
     const publicDir = path.resolve(process.cwd(), "public");
@@ -314,6 +348,17 @@ describe("Website content protection, anti-scraping, and asset security", () => 
     expect(nextConfig.productionBrowserSourceMaps).toBe(false);
 
     const headerRules = await nextConfig.headers!();
+    const globalRule = headerRules.find((r) => r.source === "/(.*)");
+    const cspReportOnly = globalRule?.headers.find(
+      (h) => h.key === "Content-Security-Policy-Report-Only"
+    );
+    expect(cspReportOnly?.value).toContain("script-src 'self' https://challenges.cloudflare.com");
+    expect(cspReportOnly?.value).not.toContain("'unsafe-eval'");
+    expect(cspReportOnly?.value).not.toMatch(/script-src[^;]*'unsafe-inline'/);
+    expect(nextConfig.outputFileTracingIncludes).toMatchObject({
+      "/api/assets/[...slug]": ["./assets/private/**/*"],
+    });
+
     const adminRule = headerRules.find((r) => r.source === "/admin/:path*");
     const apiRule = headerRules.find((r) => r.source === "/api/:path*");
     expect(adminRule?.headers).toEqual(
