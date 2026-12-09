@@ -76,6 +76,11 @@ Generate a strong session secret and `scrypt` password hash without placing your
 npm run admin:credentials
 ```
 
+**Redis failure behavior for `/admin`:**
+- **Session revocation lookup (`isAdminSessionRevoked`):** When Upstash Redis is configured and unreachable, verification falls back to PostgreSQL (`RevokedAdminSession` if `DATABASE_URL` is configured). If no configured revocation store can be verified, session checks **fail closed** (`401` Unauthorized) so logged-out sessions cannot replay.
+- **Logout revocation (`POST /api/admin/logout`):** Writes revocation `jti` to Redis and PostgreSQL (`RevokedAdminSession`). If all configured persistent revocation stores fail, `/api/admin/logout` clears the browser cookie (`Max-Age=0`) and returns HTTP `503`.
+- **Login rate limiting:** When Redis is unavailable, `POST /api/admin/login` logs once in production and safely degrades to the process-local fixed-window counter without failing closed on network blips.
+
 ### 5. Run the development server
 
 ```bash

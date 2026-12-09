@@ -210,6 +210,16 @@ describe("POST /api/leads and POST /api/rfq reliability", () => {
       emailStatus: "failed",
       rfq: { id: "rfq-real-1" },
     });
+    expect(mockActivityCreate).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        entityType: "RFQ",
+        rfqId: "rfq-real-1",
+        type: "CREATED",
+        actor: "public_submission",
+        details: { source: "website_rfq" },
+      }),
+    });
+    expect(json.rfq).not.toHaveProperty("internalNotes");
     expect(mockRfqUpdate).toHaveBeenCalledWith({
       where: { id: "rfq-real-1" },
       data: {

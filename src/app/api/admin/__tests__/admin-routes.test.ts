@@ -78,6 +78,7 @@ import {
   createScryptPasswordHash,
   resetInMemoryRevokedSessions,
 } from "@/lib/admin-auth";
+import * as rateLimit from "@/lib/rate-limit";
 import { resetAllRateLimits } from "@/lib/rate-limit";
 
 function extractSetCookieToken(setCookie: string): string | null {
@@ -453,6 +454,7 @@ describe("Admin API routes authentication, revocation, authorization, and atomic
     });
 
     // Failure to create activity rejects the transaction rather than silently returning 200
+    mockLeadFindUniqueOrThrow.mockClear();
     mockActivityCreateMany.mockRejectedValueOnce(new Error("Audit write failed"));
     const txFailure = await patchLead(
       new Request("http://localhost:3000/api/admin/leads/lead-1", {
@@ -466,6 +468,7 @@ describe("Admin API routes authentication, revocation, authorization, and atomic
       { params: Promise.resolve({ id: "lead-1" }) }
     );
     expect(txFailure.status).toBe(503);
+    expect(mockLeadFindUniqueOrThrow).not.toHaveBeenCalled();
 
     // RFQ multi-field update tracks status, follow-up, assignment, and notes
     mockRfqFindUnique.mockResolvedValue({
@@ -545,5 +548,171 @@ describe("Admin API routes authentication, revocation, authorization, and atomic
         }),
       ]),
     });
+  });
+
+  it("rejects expired sessions, enforces CSRF on logout and PATCH routes, and degrades safely when Redis fails", async () => {
+    // 1. Expired session rejected with 401
+    const expiredToken = createAdminSessionToken(1_000); // expired long ago
+    const expiredLeadsRes = await getLeads(
+      new Request("http://localhost:3000/api/admin/leads", {
+        headers: { cookie: `${ADMIN_SESSION_COOKIE}=${expiredToken}` },
+      })
+    );
+    expect(expiredLeadsRes.status).toBe(401);
+
+    const expiredPatchRes = await patchLead(
+      new Request("http://localhost:3000/api/admin/leads/lead-1", {
+        method: "PATCH",
+        headers: {
+          cookie: `${ADMIN_SESSION_COOKIE}=${expiredToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ status: "CONTACTED" }),
+      }),
+      { params: Promise.resolve({ id: "lead-1" }) }
+    );
+    expect(expiredPatchRes.status).toBe(401);
+
+    // 2. CSRF protection across logout, PATCH lead, and PATCH rfq
+    const liveToken = createAdminSessionToken();
+    const csrfLogoutOrigin = await logoutPost(
+      new Request("http://localhost:3000/api/admin/logout", {
+        method: "POST",
+        headers: {
+          host: "localhost:3000",
+          origin: "https://attacker.example",
+          cookie: `${ADMIN_SESSION_COOKIE}=${liveToken}`,
+        },
+      })
+    );
+    expect(csrfLogoutOrigin.status).toBe(403);
+
+    const csrfLogoutSecFetch = await logoutPost(
+      new Request("http://localhost:3000/api/admin/logout", {
+        method: "POST",
+        headers: {
+          host: "localhost:3000",
+          "sec-fetch-site": "cross-site",
+          cookie: `${ADMIN_SESSION_COOKIE}=${liveToken}`,
+        },
+      })
+    );
+    expect(csrfLogoutSecFetch.status).toBe(403);
+
+    const csrfPatchLead = await patchLead(
+      new Request("http://localhost:3000/api/admin/leads/lead-1", {
+        method: "PATCH",
+        headers: {
+          host: "localhost:3000",
+          origin: "https://attacker.example",
+          cookie: `${ADMIN_SESSION_COOKIE}=${liveToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ status: "CONTACTED" }),
+      }),
+      { params: Promise.resolve({ id: "lead-1" }) }
+    );
+    expect(csrfPatchLead.status).toBe(403);
+
+    const csrfPatchRfq = await patchRfq(
+      new Request("http://localhost:3000/api/admin/rfq/rfq-1", {
+        method: "PATCH",
+        headers: {
+          host: "localhost:3000",
+          "sec-fetch-site": "cross-site",
+          cookie: `${ADMIN_SESSION_COOKIE}=${liveToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ status: "QUOTED" }),
+      }),
+      { params: Promise.resolve({ id: "rfq-1" }) }
+    );
+    expect(csrfPatchRfq.status).toBe(403);
+
+    const nonJsonPatchLead = await patchLead(
+      new Request("http://localhost:3000/api/admin/leads/lead-1", {
+        method: "PATCH",
+        headers: {
+          host: "localhost:3000",
+          cookie: `${ADMIN_SESSION_COOKIE}=${liveToken}`,
+          "Content-Type": "text/plain",
+        },
+        body: JSON.stringify({ status: "CONTACTED" }),
+      }),
+      { params: Promise.resolve({ id: "lead-1" }) }
+    );
+    expect(nonJsonPatchLead.status).toBe(400);
+
+    // 3. Redis outage behavior: fallback for login rate limiter + fail-safe logout when Redis-only fails
+    process.env.UPSTASH_REDIS_REST_URL = "https://redis.invalid";
+    process.env.UPSTASH_REDIS_REST_TOKEN = "token";
+
+    const failingRedis = {
+      pipeline: () => ({
+        incr: jest.fn(),
+        expire: jest.fn(),
+        exec: jest.fn().mockRejectedValue(new Error("Redis unreachable")),
+      }),
+      get: jest.fn().mockRejectedValue(new Error("Redis unreachable")),
+      set: jest.fn().mockRejectedValue(new Error("Redis unreachable")),
+    };
+    const redisSpy = jest
+      .spyOn(rateLimit, "getRedisClient")
+      .mockReturnValue(failingRedis as unknown as ReturnType<typeof rateLimit.getRedisClient>);
+
+    try {
+      // Login rate limiter degrades cleanly to in-memory fallback when Redis throws
+      const loginOk = await loginPost(
+        new Request("http://localhost:3000/api/admin/login", {
+          method: "POST",
+          headers: {
+            host: "localhost:3000",
+            "x-vercel-forwarded-for": "203.0.113.88",
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ password: "top-secret-password" }),
+        })
+      );
+      expect(loginOk.status).toBe(200);
+
+      // With both Redis and DB configured, logout succeeds via PostgreSQL RevokedAdminSession even when Redis fails,
+      // and subsequent reads still succeed for a fresh token via PostgreSQL fallback.
+      const logoutViaDb = await logoutPost(
+        new Request("http://localhost:3000/api/admin/logout", {
+          method: "POST",
+          headers: {
+            host: "localhost:3000",
+            cookie: `${ADMIN_SESSION_COOKIE}=${liveToken}`,
+          },
+        })
+      );
+      expect(logoutViaDb.status).toBe(200);
+
+      // Replaying revoked session with Redis down still rejects via PostgreSQL RevokedAdminSession
+      resetInMemoryRevokedSessions();
+      const replayWhileRedisDown = await getLeads(
+        new Request("http://localhost:3000/api/admin/leads", {
+          headers: { cookie: `${ADMIN_SESSION_COOKIE}=${liveToken}` },
+        })
+      );
+      expect(replayWhileRedisDown.status).toBe(401);
+
+      // With Redis-only configured (no DB) and Redis down, logout clears browser cookie & returns 503
+      delete process.env.DATABASE_URL;
+      const freshToken = createAdminSessionToken();
+      const logoutNoStore = await logoutPost(
+        new Request("http://localhost:3000/api/admin/logout", {
+          method: "POST",
+          headers: {
+            host: "localhost:3000",
+            cookie: `${ADMIN_SESSION_COOKIE}=${freshToken}`,
+          },
+        })
+      );
+      expect(logoutNoStore.status).toBe(503);
+      expect((logoutNoStore.headers.get("set-cookie") || "").toLowerCase()).toContain("max-age=0");
+    } finally {
+      redisSpy.mockRestore();
+    }
   });
 });

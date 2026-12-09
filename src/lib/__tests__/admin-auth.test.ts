@@ -6,6 +6,7 @@ import {
   createAdminSessionToken,
   createScryptPasswordHash,
   isAdminAuthConfigured,
+  isAdminSessionRevoked,
   requireAdminRequest,
   resetInMemoryRevokedSessions,
   revokeAdminSession,
@@ -13,6 +14,7 @@ import {
   verifyAdminSessionToken,
   verifySameOriginRequest,
 } from "@/lib/admin-auth";
+import * as rateLimit from "@/lib/rate-limit";
 
 describe("admin authentication and session helpers", () => {
   const originalEnv = { ...process.env };
@@ -149,5 +151,48 @@ describe("admin authentication and session helpers", () => {
       },
     });
     expect(verifySameOriginRequest(crossSiteFetch)).toBe(false);
+  });
+
+  it("fails closed when Redis-only revocation backend is unavailable during verification or logout", async () => {
+    const errSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+    process.env.ADMIN_SESSION_SECRET = "9vK$2mQ8xR4pZ7wN1cB6tH3jL5yD8fG0";
+    process.env.ADMIN_PASSWORD_HASH = createScryptPasswordHash("admin-password");
+    process.env.UPSTASH_REDIS_REST_URL = "https://redis.invalid";
+    process.env.UPSTASH_REDIS_REST_TOKEN = "token";
+
+    const failingRedis = {
+      get: jest.fn().mockRejectedValue(new Error("ECONNREFUSED redis")),
+      set: jest.fn().mockRejectedValue(new Error("ECONNREFUSED redis")),
+    };
+    const redisSpy = jest
+      .spyOn(rateLimit, "getRedisClient")
+      .mockReturnValue(failingRedis as unknown as ReturnType<typeof rateLimit.getRedisClient>);
+
+    try {
+      const token = createAdminSessionToken();
+      expect(token).toBeTruthy();
+      const parsed = verifyAdminSessionToken(token);
+      expect(parsed).toBeTruthy();
+
+      // With Redis-only configured and failing lookup, revocation check fails closed (returns true)
+      await expect(isAdminSessionRevoked(parsed!.jti)).resolves.toBe(true);
+      const auth = await requireAdminRequest(
+        new Request("http://localhost:3000/api/admin/leads", {
+          headers: { cookie: `${ADMIN_SESSION_COOKIE}=${token}` },
+        })
+      );
+      expect(auth.authorized).toBe(false);
+      if (!auth.authorized) {
+        expect(auth.response.status).toBe(401);
+      }
+
+      // With Redis-only configured and failing write, revokeAdminSession throws instead of silently succeeding
+      await expect(revokeAdminSession(parsed!)).rejects.toThrow(
+        "Unable to persist session revocation."
+      );
+    } finally {
+      redisSpy.mockRestore();
+      errSpy.mockRestore();
+    }
   });
 });
