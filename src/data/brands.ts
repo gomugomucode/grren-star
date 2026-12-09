@@ -16,8 +16,19 @@ export type Brand = {
 
 export const brands: Brand[] = [
   {
+    slug: "dea",
+    name: "DEA",
+    country: "Made in Italy",
+    description:
+      "Sliding gate operators and control electronics supplied through Greenstar Suppliers for residential, commercial, and industrial sites across Nepal.",
+    logo: "/dea/dea-logo.png",
+    logoAllowed: true,
+    dealerStatus: "reseller",
+    brochureRedistributable: false,
+  },
+  {
     slug: "ditec",
-    name: "Ditec",
+    name: "",
     description:
       "Entrance and gate automation systems supplied through Greenstar Suppliers for residential, commercial, and industrial sites across Nepal.",
     logo: "/brands/ditec-logo.png",
@@ -34,17 +45,7 @@ export const brands: Brand[] = [
     dealerStatus: "reseller",
     brochureRedistributable: false,
   },
-  {
-    slug: "dea",
-    name: "DEA",
-    country: "Italy",
-    description:
-      "Sliding gate operators and control electronics supplied through Greenstar Suppliers for residential, commercial, and industrial sites across Nepal.",
-    logo: "/dea/dea-logo.png",
-    logoAllowed: true,
-    dealerStatus: "reseller",
-    brochureRedistributable: false,
-  },
+  
 ];
 
 export function getBrandBySlug(slug: string): Brand | undefined {
