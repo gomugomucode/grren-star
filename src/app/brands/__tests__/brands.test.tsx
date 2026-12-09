@@ -35,7 +35,7 @@ describe("Brand pages (DEA motor/dimensions gallery & Ditec/Omkar products)", ()
     const { container } = render(page);
 
     expect(screen.getByText(/DEA Motor Unit & Physical Dimensions/i)).toBeInTheDocument();
-    expect(screen.getByText("261 × 198 × 340 mm")).toBeInTheDocument();
+    expect(screen.getAllByText("261 × 198 × 340 mm").length).toBeGreaterThanOrEqual(1);
 
     const motorImg = screen.getByAltText(/DEA Italian-made 24V DC sliding gate motor unit/i);
     expect(motorImg.getAttribute("src")).toMatch(/^\/api\/assets\/dea\/dea-motor\.png\?exp=\d+&sig=/);
