@@ -1,4 +1,4 @@
-import { sendLeadNotification } from "@/lib/mail";
+import { isSmtpConfigured, sendLeadNotification } from "@/lib/mail";
 import { getPrismaClient } from "@/lib/prisma";
 import { handlePublicSubmission } from "@/lib/submissions";
 import { LeadSchema } from "@/lib/validation";
@@ -26,6 +26,20 @@ export async function POST(request: Request) {
           phone: data.phone,
           businessType: data.businessType,
           message: data.message,
+          source: data.source ?? "website_contact",
+          emailStatus: isSmtpConfigured() ? "pending" : "unconfigured",
+        },
+      });
+    },
+    updateDeliveryStatus: async (id, delivery) => {
+      const prisma = getPrismaClient();
+      if (!prisma) return;
+      await prisma.lead.update({
+        where: { id },
+        data: {
+          emailDelivered: delivery.emailDelivered,
+          emailStatus: delivery.emailStatus,
+          emailError: delivery.emailError,
         },
       });
     },

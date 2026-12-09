@@ -55,7 +55,7 @@ export default function ContactForm() {
       const res = await fetch("/api/leads", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data),
+        body: JSON.stringify({ ...data, source: "contact_page" }),
       });
       const result = (await res.json()) as {
         message?: string;

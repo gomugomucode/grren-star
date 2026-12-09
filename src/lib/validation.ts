@@ -60,6 +60,16 @@ const messageField = z
   );
 
 const honeypotField = z.string().max(200).optional();
+const sourceField = z
+  .string()
+  .transform(normalizeSingleLine)
+  .pipe(
+    z
+      .string()
+      .min(2, { message: "Source identifier is too short." })
+      .max(64, { message: "Source identifier must be 64 characters or fewer." })
+  )
+  .optional();
 
 export const LeadSchema = z.object({
   name: singleLineField(
@@ -77,6 +87,7 @@ export const LeadSchema = z.object({
     "Product or service name must be 120 characters or fewer."
   ),
   message: messageField,
+  source: sourceField,
   website: honeypotField,
 });
 
@@ -107,6 +118,7 @@ export const RfqSchema = z.object({
     .min(1, { message: "Quantity must be at least 1." })
     .max(100_000, { message: "Quantity cannot exceed 100,000 units." }),
   message: messageField,
+  source: sourceField,
   website: honeypotField,
 });
 

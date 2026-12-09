@@ -31,6 +31,7 @@ export async function handlePublicSubmission<
   recordKey,
   getFingerprintParts,
   persistRecord,
+  updateDeliveryStatus,
   sendEmail,
 }: {
   request: Request;
@@ -39,6 +40,14 @@ export async function handlePublicSubmission<
   recordKey: "lead" | "rfq";
   getFingerprintParts: (data: z.infer<TSchema>) => string[];
   persistRecord: (data: z.infer<TSchema>) => Promise<TRecord>;
+  updateDeliveryStatus?: (
+    id: string,
+    delivery: {
+      emailDelivered: boolean;
+      emailStatus: EmailStatus;
+      emailError: string | null;
+    }
+  ) => Promise<void>;
   sendEmail: (data: z.infer<TSchema>) => Promise<EmailDeliveryResult>;
 }) {
   const ipHash = hashIp(getClientIp(request));
@@ -173,6 +182,22 @@ export async function handlePublicSubmission<
   const emailStatus: EmailStatus = emailResult.success
     ? "sent"
     : emailResult.method;
+  const emailError = emailResult.success ? null : (emailResult.error ?? null);
+
+  if (databaseStatus === "saved" && savedRecord && updateDeliveryStatus) {
+    try {
+      await updateDeliveryStatus(savedRecord.id, {
+        emailDelivered: emailResult.success,
+        emailStatus,
+        emailError: emailError ? emailError.slice(0, 500) : null,
+      });
+    } catch (updateErr) {
+      const msg = updateErr instanceof Error ? updateErr.message : "Unknown error";
+      console.error(
+        `[/api/${namespace}] Failed to update email delivery metadata on saved record: ${msg}`
+      );
+    }
+  }
 
   if (databaseStatus !== "saved" && emailStatus !== "sent") {
     await releaseSubmissionFingerprint(namespace, fingerprint);

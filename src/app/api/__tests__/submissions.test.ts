@@ -2,7 +2,9 @@
  * @jest-environment node
  */
 const mockLeadCreate = jest.fn();
+const mockLeadUpdate = jest.fn();
 const mockRfqCreate = jest.fn();
+const mockRfqUpdate = jest.fn();
 const mockSendLeadNotification = jest.fn();
 const mockSendRfqNotification = jest.fn();
 
@@ -12,8 +14,14 @@ jest.mock("../../../lib/prisma", () => ({
   getPrismaClient: () =>
     process.env.DATABASE_URL?.trim()
       ? {
-          lead: { create: (...args: unknown[]) => mockLeadCreate(...args) },
-          rfqRequest: { create: (...args: unknown[]) => mockRfqCreate(...args) },
+          lead: {
+            create: (...args: unknown[]) => mockLeadCreate(...args),
+            update: (...args: unknown[]) => mockLeadUpdate(...args),
+          },
+          rfqRequest: {
+            create: (...args: unknown[]) => mockRfqCreate(...args),
+            update: (...args: unknown[]) => mockRfqUpdate(...args),
+          },
         }
       : null,
 }));
@@ -70,7 +78,9 @@ describe("POST /api/leads and POST /api/rfq reliability", () => {
   beforeEach(() => {
     resetAllRateLimits();
     mockLeadCreate.mockReset();
+    mockLeadUpdate.mockReset();
     mockRfqCreate.mockReset();
+    mockRfqUpdate.mockReset();
     mockSendLeadNotification.mockReset();
     mockSendRfqNotification.mockReset();
     process.env = { ...originalEnv };
@@ -124,7 +134,10 @@ describe("POST /api/leads and POST /api/rfq reliability", () => {
     mockSendLeadNotification.mockResolvedValue({ success: true, method: "smtp" });
 
     const res = await postLead(
-      makeRequest("http://localhost/api/leads", validLeadPayload)
+      makeRequest("http://localhost/api/leads", {
+        ...validLeadPayload,
+        source: "contact_page",
+      })
     );
     expect(res.status).toBe(201);
     const json = await res.json();
@@ -134,6 +147,17 @@ describe("POST /api/leads and POST /api/rfq reliability", () => {
       databaseStatus: "saved",
       emailStatus: "sent",
       lead: { id: "lead-real-1" },
+    });
+    expect(mockLeadCreate).toHaveBeenCalledWith({
+      data: expect.objectContaining({ source: "contact_page" }),
+    });
+    expect(mockLeadUpdate).toHaveBeenCalledWith({
+      where: { id: "lead-real-1" },
+      data: {
+        emailDelivered: true,
+        emailStatus: "sent",
+        emailError: null,
+      },
     });
   });
 
@@ -156,6 +180,14 @@ describe("POST /api/leads and POST /api/rfq reliability", () => {
       databaseStatus: "saved",
       emailStatus: "failed",
       rfq: { id: "rfq-real-1" },
+    });
+    expect(mockRfqUpdate).toHaveBeenCalledWith({
+      where: { id: "rfq-real-1" },
+      data: {
+        emailDelivered: false,
+        emailStatus: "failed",
+        emailError: "SMTP timeout",
+      },
     });
   });
 

@@ -56,7 +56,7 @@ export default function RFQForm() {
       const res = await fetch("/api/rfq", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data),
+        body: JSON.stringify({ ...data, source: "rfq_form" }),
       });
       const result = (await res.json()) as {
         message?: string;

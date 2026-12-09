@@ -1,4 +1,4 @@
-import { sendRfqNotification } from "@/lib/mail";
+import { isSmtpConfigured, sendRfqNotification } from "@/lib/mail";
 import { getPrismaClient } from "@/lib/prisma";
 import { handlePublicSubmission } from "@/lib/submissions";
 import { RfqSchema } from "@/lib/validation";
@@ -30,6 +30,20 @@ export async function POST(request: Request) {
           productInterest: data.productInterest,
           quantity: data.quantity,
           message: data.message,
+          source: data.source ?? "website_rfq",
+          emailStatus: isSmtpConfigured() ? "pending" : "unconfigured",
+        },
+      });
+    },
+    updateDeliveryStatus: async (id, delivery) => {
+      const prisma = getPrismaClient();
+      if (!prisma) return;
+      await prisma.rfqRequest.update({
+        where: { id },
+        data: {
+          emailDelivered: delivery.emailDelivered,
+          emailStatus: delivery.emailStatus,
+          emailError: delivery.emailError,
         },
       });
     },

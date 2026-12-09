@@ -26,6 +26,7 @@ describe("validation schemas and helpers", () => {
       phone: "  +977  9840913391 ",
       businessType: " Automatic  Sliding Gate ",
       message: "  Need pricing   for Butwal site.\r\nThank you.  ",
+      source: "  contact_page ",
     });
 
     expect(valid.success).toBe(true);
@@ -35,6 +36,7 @@ describe("validation schemas and helpers", () => {
       expect(valid.data.phone).toBe("+977 9840913391");
       expect(valid.data.businessType).toBe("Automatic Sliding Gate");
       expect(valid.data.message).toBe("Need pricing for Butwal site.\nThank you.");
+      expect(valid.data.source).toBe("contact_page");
     }
 
     const tooLong = LeadSchema.safeParse({
