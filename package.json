@@ -10,7 +10,8 @@
     "test": "jest",
     "postinstall": "prisma generate",
     "db:generate": "prisma generate",
-    "db:migrate:deploy": "prisma migrate deploy"
+    "db:migrate:deploy": "prisma migrate deploy",
+    "admin:credentials": "node scripts/admin-credentials.mjs"
   },
   "dependencies": {
     "@google/genai": "^3.7.0",

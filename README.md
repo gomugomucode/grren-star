@@ -73,8 +73,7 @@ The internal portal (`/admin`) requires `ADMIN_SESSION_SECRET` (minimum 32 high-
 Generate a strong session secret and `scrypt` password hash without placing your password in shell history:
 
 ```bash
-node -e "console.log('ADMIN_SESSION_SECRET=' + require('crypto').randomBytes(32).toString('base64url'))"
-node -e "const c=require('crypto'),rl=require('readline').createInterface({input:process.stdin,output:process.stdout});rl.question('Admin password: ',p=>{const s=c.randomBytes(16).toString('hex');const h=c.scryptSync(p.trim(),s,64).toString('hex');console.log('ADMIN_PASSWORD_HASH=scrypt$'+s+'$'+h);rl.close();});"
+npm run admin:credentials
 ```
 
 ### 5. Run the development server
