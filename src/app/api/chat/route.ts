@@ -9,9 +9,9 @@ import { generateAnswer } from "@/lib/chatbot/llm";
 import { matchPresetResponse } from "@/lib/chatbot/presets";
 import {
   consumeAiQuota,
+  consumeRateLimit,
   getClientIp,
   hashIp,
-  isBurstRateLimited,
 } from "@/lib/chatbot/limits";
 import { getWhatsAppLink, siteConfig } from "@/lib/site-config";
 
@@ -145,10 +145,19 @@ function buildNotFoundResponse(query: string) {
 
 export async function POST(request: Request) {
   const ipHash = hashIp(getClientIp(request));
-  if (isBurstRateLimited(ipHash)) {
+  const burst = await consumeRateLimit({
+    namespace: "chat:burst",
+    key: ipHash,
+    limit: 20,
+    windowSec: 60,
+  });
+  if (!burst.allowed) {
     return NextResponse.json(
       { error: "Too many requests. Please wait a minute and try again." },
-      { status: 429 }
+      {
+        status: 429,
+        headers: { "Retry-After": String(burst.retryAfterSec) },
+      }
     );
   }
 

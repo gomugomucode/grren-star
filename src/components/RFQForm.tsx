@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { AlertCircle, CheckCircle2, Loader2, Send, FileText } from "lucide-react";
+import { getTelLink, siteConfig } from "@/lib/site-config";
 
 interface RFQFormInputs {
   name: string;
@@ -12,6 +13,7 @@ interface RFQFormInputs {
   productInterest: string;
   quantity: number;
   message: string;
+  website?: string;
 }
 
 const productOptions = [
@@ -36,6 +38,7 @@ export default function RFQForm() {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitSuccess, setSubmitSuccess] = useState(false);
   const [dbStatus, setDbStatus] = useState<string | null>(null);
+  const [emailStatus, setEmailStatus] = useState<string | null>(null);
 
   const {
     register,
@@ -47,16 +50,23 @@ export default function RFQForm() {
   const onSubmit = async (data: RFQFormInputs) => {
     setIsSubmitting(true);
     setSubmitError(null);
+    setDbStatus(null);
+    setEmailStatus(null);
     try {
       const res = await fetch("/api/rfq", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(data),
       });
-      const result = await res.json();
+      const result = (await res.json()) as {
+        message?: string;
+        databaseStatus?: string;
+        emailStatus?: string;
+      };
       if (!res.ok) throw new Error(result.message || "Submission failed.");
       setSubmitSuccess(true);
-      setDbStatus(result.databaseStatus);
+      setDbStatus(result.databaseStatus ?? null);
+      setEmailStatus(result.emailStatus ?? null);
       reset();
     } catch (err: unknown) {
       setSubmitError(err instanceof Error ? err.message : "An unexpected error occurred.");
@@ -104,8 +114,8 @@ export default function RFQForm() {
 
             <div className="mt-10 p-4 bg-blue-50 border border-blue-200 rounded-lg text-xs text-blue-800">
               <strong>Need urgent assistance?</strong><br />
-              Call us directly: <a href="tel:+18001234567" className="font-bold hover:underline">+1 (800) 123-4567</a>
-              <br />Mon–Fri, 8AM–6PM
+              Call us directly: <a href={getTelLink()} className="font-bold hover:underline">{siteConfig.phoneDisplay}</a>
+              <br />{siteConfig.businessHours}
             </div>
           </div>
 
@@ -123,21 +133,38 @@ export default function RFQForm() {
                   </p>
                   <div className="bg-slate-50 border border-slate-200 rounded-lg p-4 text-left text-xs text-slate-600 space-y-2 max-w-sm mx-auto">
                     <div className="flex items-center gap-2">
-                      <CheckCircle2 className="h-3.5 w-3.5 text-green-600" /> Inquiry logged
+                      <CheckCircle2 className="h-3.5 w-3.5 text-green-600" /> Inquiry accepted
                     </div>
                     <div className="flex items-center gap-2">
-                      <CheckCircle2 className="h-3.5 w-3.5 text-green-600" /> Confirmation email dispatched
+                      <CheckCircle2 className="h-3.5 w-3.5 text-green-600" />
+                      Email notification:{" "}
+                      {emailStatus === "sent" ? (
+                        <span className="text-green-600 font-mono">sent</span>
+                      ) : (
+                        <span className="text-amber-600 font-mono">{emailStatus || "unavailable"}</span>
+                      )}
                     </div>
                     <div className="flex items-center gap-2">
                       <CheckCircle2 className="h-3.5 w-3.5 text-green-600" />
                       Database:{" "}
-                      {dbStatus === "offline_logged" ? (
-                        <span className="text-amber-600 font-mono">simulated (DB offline)</span>
-                      ) : (
+                      {dbStatus === "saved" ? (
                         <span className="text-green-600 font-mono">saved</span>
+                      ) : (
+                        <span className="text-amber-600 font-mono">{dbStatus || "unavailable"}</span>
                       )}
                     </div>
                   </div>
+                  <div className="sr-only" aria-hidden="true">
+                    <label htmlFor="rfq-website">Leave this field empty</label>
+                    <input
+                      id="rfq-website"
+                      type="text"
+                      tabIndex={-1}
+                      autoComplete="off"
+                      {...register("website")}
+                    />
+                  </div>
+
                   <button
                     onClick={() => setSubmitSuccess(false)}
                     className="text-sm text-blue-700 hover:underline font-medium"
@@ -273,6 +300,17 @@ export default function RFQForm() {
                       className="w-full border border-slate-300 rounded-lg px-3 py-2.5 text-sm text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-colors resize-y min-h-[100px]"
                     />
                     {errors.message && <p className="text-xs text-red-500 mt-1 flex items-center gap-1"><AlertCircle className="h-3 w-3" />{errors.message.message}</p>}
+                  </div>
+
+                  <div className="sr-only" aria-hidden="true">
+                    <label htmlFor="rfq-website">Leave this field empty</label>
+                    <input
+                      id="rfq-website"
+                      type="text"
+                      tabIndex={-1}
+                      autoComplete="off"
+                      {...register("website")}
+                    />
                   </div>
 
                   <button

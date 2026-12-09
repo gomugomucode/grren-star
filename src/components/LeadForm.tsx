@@ -17,6 +17,7 @@ export default function LeadForm() {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitSuccess, setSubmitSuccess] = useState<boolean>(false);
   const [dbStatus, setDbStatus] = useState<string | null>(null);
+  const [emailStatus, setEmailStatus] = useState<string | null>(null);
 
   const {
     register,
@@ -37,6 +38,7 @@ export default function LeadForm() {
     setIsSubmitting(true);
     setSubmitError(null);
     setDbStatus(null);
+    setEmailStatus(null);
 
     try {
       const response = await fetch("/api/leads", {
@@ -47,18 +49,26 @@ export default function LeadForm() {
         body: JSON.stringify(data),
       });
 
-      const result = await response.json();
+      const result = (await response.json()) as {
+        message?: string;
+        databaseStatus?: string;
+        emailStatus?: string;
+      };
 
       if (!response.ok) {
         throw new Error(result.message || "Failed to submit lead inquiry.");
       }
 
       setSubmitSuccess(true);
-      setDbStatus(result.databaseStatus);
+      setDbStatus(result.databaseStatus ?? null);
+      setEmailStatus(result.emailStatus ?? null);
       reset();
-    } catch (err: any) {
-      console.error(err);
-      setSubmitError(err.message || "An unexpected error occurred. Please try again.");
+    } catch (err: unknown) {
+      setSubmitError(
+        err instanceof Error
+          ? err.message
+          : "An unexpected error occurred. Please try again."
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -78,7 +88,7 @@ export default function LeadForm() {
             Book Your Free Systems Audit
           </h2>
           <p className="text-base text-gray-400">
-            Tell us about your operational friction. We'll analyze your input and compile a custom automation diagram and ROI assessment for your business.
+            Tell us about your operational friction. We&apos;ll analyze your input and compile a custom automation diagram and ROI assessment for your business.
           </p>
         </div>
 
@@ -103,16 +113,19 @@ export default function LeadForm() {
                 <ul className="space-y-3 text-xs sm:text-sm text-gray-300">
                   <li className="flex items-center space-x-2">
                     <span className="text-green-400 font-bold">✔</span>
-                    <span>Admin email notification dispatched</span>
+                    <span>
+                      Admin email notification:{" "}
+                      {emailStatus === "sent" ? "sent" : emailStatus || "unavailable"}
+                    </span>
                   </li>
                   <li className="flex items-center space-x-2">
                     <span className="text-green-400 font-bold">✔</span>
                     <span>
-                      Database entry logged 
-                      {dbStatus === "offline_logged" ? (
-                        <span className="text-yellow-500 ml-1.5 font-mono text-[10px]">(Simulated connection)</span>
+                      Database storage:{" "}
+                      {dbStatus === "saved" ? (
+                        <span className="text-green-500 ml-1.5 font-mono text-[10px]">(saved)</span>
                       ) : (
-                        <span className="text-green-500 ml-1.5 font-mono text-[10px]">(PostgreSQL storage active)</span>
+                        <span className="text-yellow-500 ml-1.5 font-mono text-[10px]">({dbStatus || "unavailable"})</span>
                       )}
                     </span>
                   </li>

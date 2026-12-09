@@ -2,25 +2,45 @@ import { PrismaClient } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import pg from "pg";
 
-// Prevent multiple instances of Prisma Client in development due to hot reloading
-const globalForPrisma = global as unknown as { prisma: PrismaClient | undefined };
+const globalForPrisma = globalThis as unknown as {
+  prismaPool?: pg.Pool;
+  prismaClient?: PrismaClient;
+  prismaUrl?: string;
+};
 
-let prismaInstance: PrismaClient;
-
-const connectionString = process.env.DATABASE_URL || "postgresql://postgres:postgres@localhost:5432/ai_automation_agency?schema=public";
-
-if (process.env.NODE_ENV === "production") {
-  const pool = new pg.Pool({ connectionString });
-  const adapter = new PrismaPg(pool);
-  prismaInstance = new PrismaClient({ adapter });
-} else {
-  if (!globalForPrisma.prisma) {
-    const pool = new pg.Pool({ connectionString });
-    const adapter = new PrismaPg(pool);
-    globalForPrisma.prisma = new PrismaClient({ adapter });
-  }
-  prismaInstance = globalForPrisma.prisma;
+export function isDatabaseConfigured(): boolean {
+  return Boolean(process.env.DATABASE_URL?.trim());
 }
 
-export const prisma = prismaInstance;
-export default prisma;
+/**
+ * Lazily returns a singleton PrismaClient backed by PostgreSQL when DATABASE_URL is configured.
+ * Returns null without opening a connection pool when DATABASE_URL is unset.
+ */
+export function getPrismaClient(): PrismaClient | null {
+  const connectionString = process.env.DATABASE_URL?.trim();
+  if (!connectionString) {
+    return null;
+  }
+
+  if (globalForPrisma.prismaClient && globalForPrisma.prismaUrl === connectionString) {
+    return globalForPrisma.prismaClient;
+  }
+
+  if (globalForPrisma.prismaPool && globalForPrisma.prismaUrl !== connectionString) {
+    void globalForPrisma.prismaPool.end().catch(() => {
+      // Ignore cleanup errors on connection string change
+    });
+  }
+
+  const pool = new pg.Pool({ connectionString });
+  const adapter = new PrismaPg(pool);
+  const client = new PrismaClient({ adapter });
+
+  globalForPrisma.prismaPool = pool;
+  globalForPrisma.prismaClient = client;
+  globalForPrisma.prismaUrl = connectionString;
+
+  return client;
+}
+
+export default getPrismaClient;

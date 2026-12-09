@@ -13,6 +13,7 @@ interface ContactFormInputs {
   phone: string;
   businessType: string;
   message: string;
+  website?: string;
 }
 
 const productOptions = [
@@ -37,6 +38,7 @@ export default function ContactForm() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitSuccess, setSubmitSuccess] = useState(false);
+  const [deliverySummary, setDeliverySummary] = useState<string | null>(null);
 
   const {
     register,
@@ -48,14 +50,21 @@ export default function ContactForm() {
   const onSubmit = async (data: ContactFormInputs) => {
     setIsSubmitting(true);
     setSubmitError(null);
+    setDeliverySummary(null);
     try {
       const res = await fetch("/api/leads", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(data),
       });
-      const result = await res.json();
+      const result = (await res.json()) as {
+        message?: string;
+        persisted?: boolean;
+        databaseStatus?: string;
+        emailStatus?: string;
+      };
       if (!res.ok) throw new Error(result.message || "Submission failed.");
+      setDeliverySummary(result.message || null);
       setSubmitSuccess(true);
       reset();
     } catch (err: unknown) {
@@ -135,12 +144,15 @@ export default function ContactForm() {
                 </div>
                 <h3 className="text-2xl font-bold text-slate-900">Enquiry Sent Successfully</h3>
                 <p className="text-slate-500 max-w-sm mx-auto font-light leading-relaxed">
-                  Thank you. We will contact you shortly. For urgent orders, please call or WhatsApp us directly.
+                  {deliverySummary || "Thank you. We will contact you shortly."} For urgent orders, please call or WhatsApp us directly.
                 </p>
                 <div className="pt-4 flex flex-col items-center gap-4">
                   <OrderButtons className="justify-center" size="sm" />
                   <button
-                    onClick={() => setSubmitSuccess(false)}
+                    onClick={() => {
+                      setSubmitSuccess(false);
+                      setDeliverySummary(null);
+                    }}
                     className="interactive text-sm text-slate-400 hover:text-green-700 hover:underline transition-all"
                   >
                     Send another enquiry
@@ -248,6 +260,17 @@ export default function ContactForm() {
                   {errors.message && (
                     <p className="text-xs text-red-500 mt-2">{errors.message.message}</p>
                   )}
+                </div>
+
+                <div className="sr-only" aria-hidden="true">
+                  <label htmlFor="contact-website">Leave this field empty</label>
+                  <input
+                    id="contact-website"
+                    type="text"
+                    tabIndex={-1}
+                    autoComplete="off"
+                    {...register("website")}
+                  />
                 </div>
 
                 <div className="pt-6">
