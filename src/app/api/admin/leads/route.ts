@@ -1,5 +1,4 @@
-import { NextResponse } from "next/server";
-import { requireAdminRequest } from "@/lib/admin-auth";
+import { adminJsonResponse, requireAdminRequest } from "@/lib/admin-auth";
 import { queryLeads } from "@/lib/admin-records";
 import {
   LEAD_STATUSES,
@@ -8,7 +7,7 @@ import {
 } from "@/lib/admin-validation";
 
 export async function GET(request: Request) {
-  const auth = requireAdminRequest(request);
+  const auth = await requireAdminRequest(request);
   if (!auth.authorized) {
     return auth.response;
   }
@@ -16,7 +15,7 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const parsed = parseAdminListParams(url.searchParams);
   if (!parsed.success) {
-    return NextResponse.json(
+    return adminJsonResponse(
       { success: false, message: "Invalid filter parameters." },
       { status: 400 }
     );
@@ -26,7 +25,7 @@ export async function GET(request: Request) {
   let validStatus: LeadStatusValue | undefined;
   if (status && status !== "ALL") {
     if (!(LEAD_STATUSES as readonly string[]).includes(status)) {
-      return NextResponse.json(
+      return adminJsonResponse(
         { success: false, message: "Invalid lead status filter." },
         { status: 400 }
       );
@@ -44,17 +43,17 @@ export async function GET(request: Request) {
     });
 
     if (!result) {
-      return NextResponse.json(
+      return adminJsonResponse(
         { success: false, message: "Database is not configured." },
         { status: 503 }
       );
     }
 
-    return NextResponse.json({ success: true, ...result }, { status: 200 });
+    return adminJsonResponse({ success: true, ...result }, { status: 200 });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Database query failed";
     console.error(`[/api/admin/leads] Query failed: ${message}`);
-    return NextResponse.json(
+    return adminJsonResponse(
       { success: false, message: "Unable to load leads from database." },
       { status: 503 }
     );

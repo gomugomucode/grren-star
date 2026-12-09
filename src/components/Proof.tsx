@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { BarChart3, LineChart, TrendingUp, Users } from "lucide-react";
+import { BarChart3, LineChart, TrendingUp } from "lucide-react";
 
 export default function Proof() {
   const metrics = [

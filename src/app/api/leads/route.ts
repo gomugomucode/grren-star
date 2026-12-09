@@ -1,3 +1,4 @@
+import { buildCreationActivity } from "@/lib/enquiry-activity";
 import { isSmtpConfigured, sendLeadNotification } from "@/lib/mail";
 import { getPrismaClient } from "@/lib/prisma";
 import { handlePublicSubmission } from "@/lib/submissions";
@@ -19,16 +20,43 @@ export async function POST(request: Request) {
       if (!prisma) {
         throw new Error("Database client is not configured.");
       }
-      return prisma.lead.create({
-        data: {
-          name: data.name,
-          email: data.email,
-          phone: data.phone,
-          businessType: data.businessType,
-          message: data.message,
-          source: data.source ?? "website_contact",
-          emailStatus: isSmtpConfigured() ? "pending" : "unconfigured",
-        },
+
+      return prisma.$transaction(async (tx) => {
+        const resolvedSource = data.source ?? "website_contact";
+        const lead = await tx.lead.create({
+          data: {
+            name: data.name,
+            email: data.email,
+            phone: data.phone,
+            businessType: data.businessType,
+            message: data.message,
+            source: resolvedSource,
+            emailStatus: isSmtpConfigured() ? "pending" : "unconfigured",
+          },
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            phone: true,
+            businessType: true,
+            message: true,
+            status: true,
+            source: true,
+            emailDelivered: true,
+            emailStatus: true,
+            createdAt: true,
+          },
+        });
+
+        await tx.enquiryActivity.create({
+          data: buildCreationActivity({
+            entityType: "LEAD",
+            recordId: lead.id,
+            source: resolvedSource,
+          }),
+        });
+
+        return lead;
       });
     },
     updateDeliveryStatus: async (id, delivery) => {

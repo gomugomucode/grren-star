@@ -71,7 +71,7 @@ export default function Problem() {
             Where is Your Business Losing Money Every Day?
           </h2>
           <p className="text-lg text-gray-400">
-            Most businesses don't have a traffic or offer problem—they have a systems bottleneck. Manual inefficiencies and delayed operations are actively draining your margin.
+            Most businesses don&apos;t have a traffic or offer problem—they have a systems bottleneck. Manual inefficiencies and delayed operations are actively draining your margin.
           </p>
         </div>
 

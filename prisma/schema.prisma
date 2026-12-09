@@ -26,8 +26,21 @@ enum RfqStatus {
   COMPLETED
 }
 
+enum EnquiryEntityType {
+  LEAD
+  RFQ
+}
+
+enum EnquiryActivityType {
+  CREATED
+  STATUS_CHANGED
+  FOLLOW_UP_CHANGED
+  NOTE_ADDED
+  ASSIGNMENT_CHANGED
+}
+
 model RfqRequest {
-  id              String    @id @default(uuid())
+  id              String            @id @default(uuid())
   name            String
   company         String
   email           String
@@ -35,16 +48,17 @@ model RfqRequest {
   productInterest String
   quantity        Int
   message         String
-  status          RfqStatus @default(NEW)
-  source          String    @default("website_rfq")
+  status          RfqStatus         @default(NEW)
+  source          String            @default("website_rfq")
   followUpAt      DateTime?
   internalNotes   String?
   assignedTo      String?
-  emailDelivered  Boolean   @default(false)
-  emailStatus     String    @default("pending")
+  emailDelivered  Boolean           @default(false)
+  emailStatus     String            @default("pending")
   emailError      String?
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @default(now()) @updatedAt
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @default(now()) @updatedAt
+  activities      EnquiryActivity[]
 
   @@index([status, createdAt])
   @@index([createdAt])
@@ -53,25 +67,51 @@ model RfqRequest {
 }
 
 model Lead {
-  id             String     @id @default(uuid())
+  id             String            @id @default(uuid())
   name           String
   email          String
   phone          String
   businessType   String
   message        String
-  status         LeadStatus @default(NEW)
-  source         String     @default("website_contact")
+  status         LeadStatus        @default(NEW)
+  source         String            @default("website_contact")
   followUpAt     DateTime?
   internalNotes  String?
   assignedTo     String?
-  emailDelivered Boolean    @default(false)
-  emailStatus    String     @default("pending")
+  emailDelivered Boolean           @default(false)
+  emailStatus    String            @default("pending")
   emailError     String?
-  createdAt      DateTime   @default(now())
-  updatedAt      DateTime   @default(now()) @updatedAt
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @default(now()) @updatedAt
+  activities     EnquiryActivity[]
 
   @@index([status, createdAt])
   @@index([createdAt])
   @@index([email])
   @@index([followUpAt])
+}
+
+model EnquiryActivity {
+  id         String              @id @default(uuid())
+  entityType EnquiryEntityType
+  leadId     String?
+  rfqId      String?
+  lead       Lead?               @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  rfq        RfqRequest?         @relation(fields: [rfqId], references: [id], onDelete: Cascade)
+  type       EnquiryActivityType
+  actor      String
+  details    Json?
+  createdAt  DateTime            @default(now())
+
+  @@index([leadId, createdAt])
+  @@index([rfqId, createdAt])
+  @@index([entityType, createdAt])
+}
+
+model RevokedAdminSession {
+  jti       String   @id
+  expiresAt DateTime
+  revokedAt DateTime @default(now())
+
+  @@index([expiresAt])
 }

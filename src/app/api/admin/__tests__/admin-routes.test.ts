@@ -3,10 +3,43 @@
  */
 const mockLeadFindMany = jest.fn();
 const mockLeadCount = jest.fn();
+const mockLeadFindUnique = jest.fn();
+const mockLeadFindUniqueOrThrow = jest.fn();
 const mockLeadUpdate = jest.fn();
 const mockRfqFindMany = jest.fn();
 const mockRfqCount = jest.fn();
+const mockRfqFindUnique = jest.fn();
+const mockRfqFindUniqueOrThrow = jest.fn();
 const mockRfqUpdate = jest.fn();
+const mockActivityCreateMany = jest.fn();
+
+const revokedDbSessions = new Set<string>();
+const mockRevokedUpsert = jest.fn(
+  async ({ create }: { create: { jti: string } }) => {
+    revokedDbSessions.add(create.jti);
+    return create;
+  }
+);
+const mockRevokedFindUnique = jest.fn(
+  async ({ where }: { where: { jti: string } }) =>
+    revokedDbSessions.has(where.jti) ? { jti: where.jti } : null
+);
+
+const mockTxClient = {
+  lead: {
+    findUnique: (...args: unknown[]) => mockLeadFindUnique(...args),
+    findUniqueOrThrow: (...args: unknown[]) => mockLeadFindUniqueOrThrow(...args),
+    update: (...args: unknown[]) => mockLeadUpdate(...args),
+  },
+  rfqRequest: {
+    findUnique: (...args: unknown[]) => mockRfqFindUnique(...args),
+    findUniqueOrThrow: (...args: unknown[]) => mockRfqFindUniqueOrThrow(...args),
+    update: (...args: unknown[]) => mockRfqUpdate(...args),
+  },
+  enquiryActivity: {
+    createMany: (...args: unknown[]) => mockActivityCreateMany(...args),
+  },
+};
 
 jest.mock("../../../../lib/prisma", () => ({
   __esModule: true,
@@ -17,13 +50,18 @@ jest.mock("../../../../lib/prisma", () => ({
           lead: {
             findMany: (...args: unknown[]) => mockLeadFindMany(...args),
             count: (...args: unknown[]) => mockLeadCount(...args),
-            update: (...args: unknown[]) => mockLeadUpdate(...args),
           },
           rfqRequest: {
             findMany: (...args: unknown[]) => mockRfqFindMany(...args),
             count: (...args: unknown[]) => mockRfqCount(...args),
-            update: (...args: unknown[]) => mockRfqUpdate(...args),
           },
+          revokedAdminSession: {
+            upsert: (...args: unknown[]) => mockRevokedUpsert(...(args as [{ create: { jti: string } }])),
+            findUnique: (...args: unknown[]) =>
+              mockRevokedFindUnique(...(args as [{ where: { jti: string } }])),
+          },
+          $transaction: async <T>(fn: (tx: typeof mockTxClient) => Promise<T>) =>
+            fn(mockTxClient),
         }
       : null,
 }));
@@ -34,25 +72,45 @@ import { GET as getLeads } from "@/app/api/admin/leads/route";
 import { PATCH as patchLead } from "@/app/api/admin/leads/[id]/route";
 import { GET as getRfqs } from "@/app/api/admin/rfq/route";
 import { PATCH as patchRfq } from "@/app/api/admin/rfq/[id]/route";
-import { ADMIN_SESSION_COOKIE, createAdminSessionToken } from "@/lib/admin-auth";
+import {
+  ADMIN_SESSION_COOKIE,
+  createAdminSessionToken,
+  createScryptPasswordHash,
+  resetInMemoryRevokedSessions,
+} from "@/lib/admin-auth";
 import { resetAllRateLimits } from "@/lib/rate-limit";
 
-describe("Admin API routes authentication, authorization, and CRUD", () => {
+function extractSetCookieToken(setCookie: string): string | null {
+  const match = setCookie.match(new RegExp(`${ADMIN_SESSION_COOKIE}=([^;]+)`));
+  return match ? decodeURIComponent(match[1]) : null;
+}
+
+describe("Admin API routes authentication, revocation, authorization, and atomic activity logs", () => {
   const originalEnv = { ...process.env };
   let errSpy: jest.SpyInstance;
 
   beforeEach(() => {
     resetAllRateLimits();
+    resetInMemoryRevokedSessions();
+    revokedDbSessions.clear();
     mockLeadFindMany.mockReset();
     mockLeadCount.mockReset();
+    mockLeadFindUnique.mockReset();
+    mockLeadFindUniqueOrThrow.mockReset();
     mockLeadUpdate.mockReset();
     mockRfqFindMany.mockReset();
     mockRfqCount.mockReset();
+    mockRfqFindUnique.mockReset();
+    mockRfqFindUniqueOrThrow.mockReset();
     mockRfqUpdate.mockReset();
+    mockActivityCreateMany.mockReset();
+    mockActivityCreateMany.mockResolvedValue({ count: 1 });
+    mockRevokedUpsert.mockClear();
+    mockRevokedFindUnique.mockClear();
     process.env = {
       ...originalEnv,
-      ADMIN_SESSION_SECRET: "test-admin-secret-at-least-32-chars",
-      ADMIN_PASSWORD: "top-secret-password",
+      ADMIN_SESSION_SECRET: "9vK$2mQ8xR4pZ7wN1cB6tH3jL5yD8fG0",
+      ADMIN_PASSWORD_HASH: createScryptPasswordHash("top-secret-password"),
       DATABASE_URL: "postgres://db/test",
     };
     errSpy = jest.spyOn(console, "error").mockImplementation(() => {});
@@ -66,7 +124,7 @@ describe("Admin API routes authentication, authorization, and CRUD", () => {
     process.env = originalEnv;
   });
 
-  it("handles login rate limits, credentials, same-origin CSRF, and logout cookie", async () => {
+  it("handles login rate limits, credentials, CSRF, and rejects copied tokens after server-side logout revocation", async () => {
     const crossOrigin = await loginPost(
       new Request("http://localhost:3000/api/admin/login", {
         method: "POST",
@@ -124,23 +182,73 @@ describe("Admin API routes authentication, authorization, and CRUD", () => {
     expect(setCookie).toContain(`${ADMIN_SESSION_COOKIE}=`);
     expect(setCookie.toLowerCase()).toContain("httponly");
 
+    const issuedToken = extractSetCookieToken(setCookie);
+    expect(issuedToken).toBeTruthy();
+
+    // Logout with the issued session cookie must revoke it server-side
     const out = await logoutPost(
       new Request("http://localhost:3000/api/admin/logout", {
         method: "POST",
-        headers: { host: "localhost:3000" },
+        headers: {
+          host: "localhost:3000",
+          cookie: `${ADMIN_SESSION_COOKIE}=${issuedToken}`,
+        },
       })
     );
     expect(out.status).toBe(200);
     expect((out.headers.get("set-cookie") || "").toLowerCase()).toContain("max-age=0");
+    expect(mockRevokedUpsert).toHaveBeenCalledTimes(1);
+
+    // Replaying the previously copied session cookie after logout must fail with 401
+    const replayAfterLogout = await getLeads(
+      new Request("http://localhost:3000/api/admin/leads", {
+        headers: { cookie: `${ADMIN_SESSION_COOKIE}=${issuedToken}` },
+      })
+    );
+    expect(replayAfterLogout.status).toBe(401);
+
+    // Simulate another serverless instance (cleared in-memory map) still seeing DB revocation
+    resetInMemoryRevokedSessions();
+    const crossInstanceReplay = await getRfqs(
+      new Request("http://localhost:3000/api/admin/rfq", {
+        headers: { cookie: `${ADMIN_SESSION_COOKIE}=${issuedToken}` },
+      })
+    );
+    expect(crossInstanceReplay.status).toBe(401);
+    expect(mockRevokedFindUnique).toHaveBeenCalled();
   });
 
-  it("blocks unauthenticated reads/mutations and returns paginated filtered leads & RFQs when authorized", async () => {
-    const unauthLeads = await getLeads(new Request("http://localhost:3000/api/admin/leads"));
-    expect(unauthLeads.status).toBe(401);
+  it("blocks unauthorized access across every protected admin operation", async () => {
+    expect((await getLeads(new Request("http://localhost:3000/api/admin/leads"))).status).toBe(401);
+    expect((await getRfqs(new Request("http://localhost:3000/api/admin/rfq"))).status).toBe(401);
 
-    const unauthRfqs = await getRfqs(new Request("http://localhost:3000/api/admin/rfq"));
-    expect(unauthRfqs.status).toBe(401);
+    const unauthPatchLead = await patchLead(
+      new Request("http://localhost:3000/api/admin/leads/lead-1", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "CONTACTED" }),
+      }),
+      { params: Promise.resolve({ id: "lead-1" }) }
+    );
+    expect(unauthPatchLead.status).toBe(401);
 
+    const unauthPatchRfq = await patchRfq(
+      new Request("http://localhost:3000/api/admin/rfq/rfq-1", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "QUOTED" }),
+      }),
+      { params: Promise.resolve({ id: "rfq-1" }) }
+    );
+    expect(unauthPatchRfq.status).toBe(401);
+
+    // Missing server auth secret must fail closed (503), never leak data
+    delete process.env.ADMIN_SESSION_SECRET;
+    const unconfiguredGet = await getLeads(new Request("http://localhost:3000/api/admin/leads"));
+    expect(unconfiguredGet.status).toBe(503);
+  });
+
+  it("returns paginated filtered leads & RFQs when authorized and sets Cache-Control: no-store", async () => {
     const token = createAdminSessionToken();
     const now = new Date("2026-12-09T05:00:00.000Z");
 
@@ -162,6 +270,18 @@ describe("Admin API routes authentication, authorization, and CRUD", () => {
         emailError: null,
         createdAt: now,
         updatedAt: now,
+        activities: [
+          {
+            id: "act-1",
+            entityType: "LEAD",
+            leadId: "lead-1",
+            rfqId: null,
+            type: "CREATED",
+            actor: "public_submission",
+            details: { source: "contact_page" },
+            createdAt: now,
+          },
+        ],
       },
     ]);
     mockLeadCount.mockResolvedValue(1);
@@ -172,9 +292,10 @@ describe("Admin API routes authentication, authorization, and CRUD", () => {
       })
     );
     expect(leadsRes.status).toBe(200);
+    expect(leadsRes.headers.get("cache-control")).toContain("no-store");
     const leadsJson = await leadsRes.json();
     expect(leadsJson.total).toBe(1);
-    expect(leadsJson.items[0].name).toBe("Ram");
+    expect(leadsJson.items[0].activities).toHaveLength(1);
 
     mockRfqFindMany.mockResolvedValue([
       {
@@ -196,6 +317,7 @@ describe("Admin API routes authentication, authorization, and CRUD", () => {
         emailError: "Timeout",
         createdAt: now,
         updatedAt: now,
+        activities: [],
       },
     ]);
     mockRfqCount.mockResolvedValue(1);
@@ -210,7 +332,7 @@ describe("Admin API routes authentication, authorization, and CRUD", () => {
     expect(rfqsJson.items[0].company).toBe("Lumbini Builders");
   });
 
-  it("validates PATCH updates on leads and RFQs and enforces CSRF + 404 handling", async () => {
+  it("writes activity records atomically on status, note, follow-up, and assignment updates and enforces transaction consistency", async () => {
     const token = createAdminSessionToken();
     const now = new Date("2026-12-09T05:00:00.000Z");
 
@@ -227,7 +349,7 @@ describe("Admin API routes authentication, authorization, and CRUD", () => {
     );
     expect(badStatus.status).toBe(400);
 
-    mockLeadUpdate.mockRejectedValue({ code: "P2025" });
+    mockLeadFindUnique.mockResolvedValue(null);
     const notFound = await patchLead(
       new Request("http://localhost:3000/api/admin/leads/missing-1", {
         method: "PATCH",
@@ -241,7 +363,119 @@ describe("Admin API routes authentication, authorization, and CRUD", () => {
     );
     expect(notFound.status).toBe(404);
 
-    mockRfqUpdate.mockResolvedValue({
+    // Lead status + note update logs both STATUS_CHANGED (with previous/new) and NOTE_ADDED
+    mockLeadFindUnique.mockResolvedValue({
+      status: "NEW",
+      followUpAt: null,
+      internalNotes: null,
+      assignedTo: null,
+    });
+    mockLeadUpdate.mockResolvedValue({ id: "lead-1" });
+    mockLeadFindUniqueOrThrow.mockResolvedValue({
+      id: "lead-1",
+      name: "Ram",
+      email: "ram@example.com",
+      phone: "9840913391",
+      businessType: "Sliding Gate",
+      message: "Butwal quote",
+      status: "QUALIFIED",
+      source: "contact_page",
+      followUpAt: null,
+      internalNotes: "Called customer; site visit scheduled",
+      assignedTo: null,
+      emailDelivered: true,
+      emailStatus: "sent",
+      emailError: null,
+      createdAt: now,
+      updatedAt: now,
+      activities: [
+        {
+          id: "act-status",
+          entityType: "LEAD",
+          leadId: "lead-1",
+          rfqId: null,
+          type: "STATUS_CHANGED",
+          actor: "admin",
+          details: { previousStatus: "NEW", newStatus: "QUALIFIED" },
+          createdAt: now,
+        },
+        {
+          id: "act-note",
+          entityType: "LEAD",
+          leadId: "lead-1",
+          rfqId: null,
+          type: "NOTE_ADDED",
+          actor: "admin",
+          details: { action: "added", note: "Called customer; site visit scheduled" },
+          createdAt: now,
+        },
+      ],
+    });
+
+    const updatedLead = await patchLead(
+      new Request("http://localhost:3000/api/admin/leads/lead-1", {
+        method: "PATCH",
+        headers: {
+          cookie: `${ADMIN_SESSION_COOKIE}=${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          status: "QUALIFIED",
+          internalNotes: "Called customer; site visit scheduled",
+        }),
+      }),
+      { params: Promise.resolve({ id: "lead-1" }) }
+    );
+    expect(updatedLead.status).toBe(200);
+    expect(mockActivityCreateMany).toHaveBeenCalledWith({
+      data: expect.arrayContaining([
+        expect.objectContaining({
+          entityType: "LEAD",
+          leadId: "lead-1",
+          type: "STATUS_CHANGED",
+          actor: "admin",
+          details: expect.objectContaining({
+            previousStatus: "NEW",
+            newStatus: "QUALIFIED",
+          }),
+        }),
+        expect.objectContaining({
+          entityType: "LEAD",
+          leadId: "lead-1",
+          type: "NOTE_ADDED",
+          actor: "admin",
+          details: expect.objectContaining({
+            action: "added",
+            note: "Called customer; site visit scheduled",
+          }),
+        }),
+      ]),
+    });
+
+    // Failure to create activity rejects the transaction rather than silently returning 200
+    mockActivityCreateMany.mockRejectedValueOnce(new Error("Audit write failed"));
+    const txFailure = await patchLead(
+      new Request("http://localhost:3000/api/admin/leads/lead-1", {
+        method: "PATCH",
+        headers: {
+          cookie: `${ADMIN_SESSION_COOKIE}=${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ status: "CONVERTED" }),
+      }),
+      { params: Promise.resolve({ id: "lead-1" }) }
+    );
+    expect(txFailure.status).toBe(503);
+
+    // RFQ multi-field update tracks status, follow-up, assignment, and notes
+    mockRfqFindUnique.mockResolvedValue({
+      status: "REVIEWING",
+      followUpAt: null,
+      internalNotes: null,
+      assignedTo: "Kiran",
+    });
+    mockRfqUpdate.mockResolvedValue({ id: "rfq-1" });
+    mockRfqFindUniqueOrThrow.mockResolvedValue({
       id: "rfq-1",
       name: "Sita",
       company: "Lumbini Builders",
@@ -260,6 +494,7 @@ describe("Admin API routes authentication, authorization, and CRUD", () => {
       emailError: null,
       createdAt: now,
       updatedAt: now,
+      activities: [],
     });
 
     const updatedRfq = await patchRfq(
@@ -279,11 +514,36 @@ describe("Admin API routes authentication, authorization, and CRUD", () => {
       { params: Promise.resolve({ id: "rfq-1" }) }
     );
     expect(updatedRfq.status).toBe(200);
-    const json = await updatedRfq.json();
-    expect(json.item).toMatchObject({
-      status: "QUOTED",
-      assignedTo: "Bikash",
-      internalNotes: "Sent NPR quote",
+    expect(mockActivityCreateMany).toHaveBeenLastCalledWith({
+      data: expect.arrayContaining([
+        expect.objectContaining({
+          entityType: "RFQ",
+          rfqId: "rfq-1",
+          type: "STATUS_CHANGED",
+          details: expect.objectContaining({ previousStatus: "REVIEWING", newStatus: "QUOTED" }),
+        }),
+        expect.objectContaining({
+          entityType: "RFQ",
+          rfqId: "rfq-1",
+          type: "FOLLOW_UP_CHANGED",
+          details: expect.objectContaining({
+            previousFollowUpAt: null,
+            newFollowUpAt: "2026-12-15T00:00:00.000Z",
+          }),
+        }),
+        expect.objectContaining({
+          entityType: "RFQ",
+          rfqId: "rfq-1",
+          type: "ASSIGNMENT_CHANGED",
+          details: expect.objectContaining({ previousAssignedTo: "Kiran", newAssignedTo: "Bikash" }),
+        }),
+        expect.objectContaining({
+          entityType: "RFQ",
+          rfqId: "rfq-1",
+          type: "NOTE_ADDED",
+          details: expect.objectContaining({ action: "added", note: "Sent NPR quote" }),
+        }),
+      ]),
     });
   });
 });

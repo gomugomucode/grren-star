@@ -1,7 +1,9 @@
-import { NextResponse } from "next/server";
 import {
+  adminJsonResponse,
   createAdminSessionToken,
+  getAdminAuthMisconfigurationReason,
   getAdminCookieOptions,
+  hasJsonContentType,
   isAdminAuthConfigured,
   verifyAdminPassword,
   verifySameOriginRequest,
@@ -15,15 +17,23 @@ const LOGIN_WINDOW_SEC = 15 * 60;
 
 export async function POST(request: Request) {
   if (!verifySameOriginRequest(request)) {
-    return NextResponse.json(
+    return adminJsonResponse(
       { success: false, message: "Invalid request origin." },
       { status: 403 }
     );
   }
 
+  if (!hasJsonContentType(request)) {
+    return adminJsonResponse(
+      { success: false, message: "Content-Type must be application/json." },
+      { status: 400 }
+    );
+  }
+
   if (!isAdminAuthConfigured()) {
-    console.error("[/api/admin/login] Admin auth env vars are not configured.");
-    return NextResponse.json(
+    const reason = getAdminAuthMisconfigurationReason() ?? "Missing configuration.";
+    console.error(`[/api/admin/login] Admin auth unavailable: ${reason}`);
+    return adminJsonResponse(
       {
         success: false,
         message: "Admin login is not configured on this server.",
@@ -41,7 +51,7 @@ export async function POST(request: Request) {
   });
 
   if (!rate.allowed) {
-    return NextResponse.json(
+    return adminJsonResponse(
       {
         success: false,
         message: "Too many login attempts. Please wait 15 minutes before trying again.",
@@ -55,7 +65,7 @@ export async function POST(request: Request) {
 
   const parsedJson = await parseJsonRequestBody(request);
   if (!parsedJson.ok) {
-    return NextResponse.json(
+    return adminJsonResponse(
       { success: false, message: parsedJson.error },
       { status: 400 }
     );
@@ -63,14 +73,14 @@ export async function POST(request: Request) {
 
   const validation = AdminLoginSchema.safeParse(parsedJson.data);
   if (!validation.success) {
-    return NextResponse.json(
+    return adminJsonResponse(
       { success: false, message: "Please enter the admin password." },
       { status: 400 }
     );
   }
 
   if (!verifyAdminPassword(validation.data.password)) {
-    return NextResponse.json(
+    return adminJsonResponse(
       { success: false, message: "Invalid credentials." },
       { status: 401 }
     );
@@ -78,13 +88,13 @@ export async function POST(request: Request) {
 
   const token = createAdminSessionToken();
   if (!token) {
-    return NextResponse.json(
+    return adminJsonResponse(
       { success: false, message: "Unable to issue session." },
       { status: 503 }
     );
   }
 
-  const response = NextResponse.json(
+  const response = adminJsonResponse(
     { success: true, authenticated: true },
     { status: 200 }
   );

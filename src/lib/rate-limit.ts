@@ -29,7 +29,7 @@ export function isRedisRateLimitConfigured(): boolean {
   );
 }
 
-function getRedisClient(): Redis | null {
+export function getRedisClient(): Redis | null {
   const url = process.env.UPSTASH_REDIS_REST_URL?.trim();
   const token = process.env.UPSTASH_REDIS_REST_TOKEN?.trim();
   if (!url || !token) {

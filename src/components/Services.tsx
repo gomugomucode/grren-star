@@ -68,7 +68,7 @@ export default function Services() {
             Custom Automation <span className="text-slate-500 font-light block">Built For Scaling.</span>
           </h2>
           <p className="text-lg text-slate-400 font-light">
-            We don't offer generic templates. We build custom-engineered AI models and robust integrations tailored exactly to your company's operational bottlenecks.
+            We don&apos;t offer generic templates. We build custom-engineered AI models and robust integrations tailored exactly to your company&apos;s operational bottlenecks.
           </p>
         </div>
 

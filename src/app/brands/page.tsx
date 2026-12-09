@@ -41,6 +41,9 @@ export default function BrandsPage() {
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
               {brands.map((brand) => {
+                const brandDisplayName =
+                  brand.name.trim() ||
+                  `${brand.slug.charAt(0).toUpperCase()}${brand.slug.slice(1)}`;
                 const brandProducts = products.filter(
                   (product) => product.brandSlug === brand.slug
                 );
@@ -56,7 +59,7 @@ export default function BrandsPage() {
                           {brand.logoAllowed && brand.logo ? (
                             <Image
                               src={brand.logo}
-                              alt={`${brand.name} logo`}
+                              alt={`${brandDisplayName} logo`}
                               width={112}
                               height={40}
                               className="h-10 w-auto object-contain"

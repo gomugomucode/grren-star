@@ -1,3 +1,4 @@
+import { buildCreationActivity } from "@/lib/enquiry-activity";
 import { isSmtpConfigured, sendRfqNotification } from "@/lib/mail";
 import { getPrismaClient } from "@/lib/prisma";
 import { handlePublicSubmission } from "@/lib/submissions";
@@ -21,18 +22,47 @@ export async function POST(request: Request) {
       if (!prisma) {
         throw new Error("Database client is not configured.");
       }
-      return prisma.rfqRequest.create({
-        data: {
-          name: data.name,
-          company: data.company,
-          email: data.email,
-          phone: data.phone,
-          productInterest: data.productInterest,
-          quantity: data.quantity,
-          message: data.message,
-          source: data.source ?? "website_rfq",
-          emailStatus: isSmtpConfigured() ? "pending" : "unconfigured",
-        },
+
+      return prisma.$transaction(async (tx) => {
+        const resolvedSource = data.source ?? "website_rfq";
+        const rfq = await tx.rfqRequest.create({
+          data: {
+            name: data.name,
+            company: data.company,
+            email: data.email,
+            phone: data.phone,
+            productInterest: data.productInterest,
+            quantity: data.quantity,
+            message: data.message,
+            source: resolvedSource,
+            emailStatus: isSmtpConfigured() ? "pending" : "unconfigured",
+          },
+          select: {
+            id: true,
+            name: true,
+            company: true,
+            email: true,
+            phone: true,
+            productInterest: true,
+            quantity: true,
+            message: true,
+            status: true,
+            source: true,
+            emailDelivered: true,
+            emailStatus: true,
+            createdAt: true,
+          },
+        });
+
+        await tx.enquiryActivity.create({
+          data: buildCreationActivity({
+            entityType: "RFQ",
+            recordId: rfq.id,
+            source: resolvedSource,
+          }),
+        });
+
+        return rfq;
       });
     },
     updateDeliveryStatus: async (id, delivery) => {

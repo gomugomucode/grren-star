@@ -1,5 +1,4 @@
-import { NextResponse } from "next/server";
-import { requireAdminRequest } from "@/lib/admin-auth";
+import { adminJsonResponse, requireAdminRequest } from "@/lib/admin-auth";
 import { queryRfqs } from "@/lib/admin-records";
 import {
   parseAdminListParams,
@@ -8,7 +7,7 @@ import {
 } from "@/lib/admin-validation";
 
 export async function GET(request: Request) {
-  const auth = requireAdminRequest(request);
+  const auth = await requireAdminRequest(request);
   if (!auth.authorized) {
     return auth.response;
   }
@@ -16,7 +15,7 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const parsed = parseAdminListParams(url.searchParams);
   if (!parsed.success) {
-    return NextResponse.json(
+    return adminJsonResponse(
       { success: false, message: "Invalid filter parameters." },
       { status: 400 }
     );
@@ -26,7 +25,7 @@ export async function GET(request: Request) {
   let validStatus: RfqStatusValue | undefined;
   if (status && status !== "ALL") {
     if (!(RFQ_STATUSES as readonly string[]).includes(status)) {
-      return NextResponse.json(
+      return adminJsonResponse(
         { success: false, message: "Invalid RFQ status filter." },
         { status: 400 }
       );
@@ -44,17 +43,17 @@ export async function GET(request: Request) {
     });
 
     if (!result) {
-      return NextResponse.json(
+      return adminJsonResponse(
         { success: false, message: "Database is not configured." },
         { status: 503 }
       );
     }
 
-    return NextResponse.json({ success: true, ...result }, { status: 200 });
+    return adminJsonResponse({ success: true, ...result }, { status: 200 });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Database query failed";
     console.error(`[/api/admin/rfq] Query failed: ${message}`);
-    return NextResponse.json(
+    return adminJsonResponse(
       { success: false, message: "Unable to load RFQs from database." },
       { status: 503 }
     );

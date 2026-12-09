@@ -1,11 +1,13 @@
-import { NextResponse } from "next/server";
 import {
+  adminJsonResponse,
+  hasJsonContentType,
   requireAdminRequest,
   verifySameOriginRequest,
 } from "@/lib/admin-auth";
-import { serializeRfq } from "@/lib/admin-records";
+import { updateRfqWithActivity } from "@/lib/admin-records";
 import { AdminRfqUpdateSchema, isValidRecordId } from "@/lib/admin-validation";
-import { getPrismaClient } from "@/lib/prisma";
+import { RecordNotFoundError } from "@/lib/enquiry-activity";
+import { isDatabaseConfigured } from "@/lib/prisma";
 import { parseJsonRequestBody } from "@/lib/validation";
 
 export async function PATCH(
@@ -13,20 +15,27 @@ export async function PATCH(
   context: { params: Promise<{ id: string }> }
 ) {
   if (!verifySameOriginRequest(request)) {
-    return NextResponse.json(
+    return adminJsonResponse(
       { success: false, message: "Invalid request origin." },
       { status: 403 }
     );
   }
 
-  const auth = requireAdminRequest(request);
+  if (!hasJsonContentType(request)) {
+    return adminJsonResponse(
+      { success: false, message: "Content-Type must be application/json." },
+      { status: 400 }
+    );
+  }
+
+  const auth = await requireAdminRequest(request);
   if (!auth.authorized) {
     return auth.response;
   }
 
   const { id } = await context.params;
   if (!isValidRecordId(id)) {
-    return NextResponse.json(
+    return adminJsonResponse(
       { success: false, message: "Invalid RFQ ID." },
       { status: 400 }
     );
@@ -34,7 +43,7 @@ export async function PATCH(
 
   const parsedJson = await parseJsonRequestBody(request);
   if (!parsedJson.ok) {
-    return NextResponse.json(
+    return adminJsonResponse(
       { success: false, message: parsedJson.error },
       { status: 400 }
     );
@@ -42,7 +51,7 @@ export async function PATCH(
 
   const validation = AdminRfqUpdateSchema.safeParse(parsedJson.data);
   if (!validation.success) {
-    return NextResponse.json(
+    return adminJsonResponse(
       {
         success: false,
         message: "Invalid RFQ update payload.",
@@ -52,28 +61,33 @@ export async function PATCH(
     );
   }
 
-  const prisma = getPrismaClient();
-  if (!prisma) {
-    return NextResponse.json(
+  if (!isDatabaseConfigured()) {
+    return adminJsonResponse(
       { success: false, message: "Database is not configured." },
       { status: 503 }
     );
   }
 
   try {
-    const updated = await prisma.rfqRequest.update({
-      where: { id },
+    const updated = await updateRfqWithActivity({
+      id,
       data: validation.data,
+      actor: auth.session.sub,
+      sessionJti: auth.session.jti,
     });
 
-    return NextResponse.json(
-      { success: true, item: serializeRfq(updated) },
-      { status: 200 }
-    );
+    if (!updated) {
+      return adminJsonResponse(
+        { success: false, message: "Database is not configured." },
+        { status: 503 }
+      );
+    }
+
+    return adminJsonResponse({ success: true, item: updated }, { status: 200 });
   } catch (error) {
     const code = (error as { code?: string } | null)?.code;
-    if (code === "P2025") {
-      return NextResponse.json(
+    if (error instanceof RecordNotFoundError || code === "P2025") {
+      return adminJsonResponse(
         { success: false, message: "RFQ not found." },
         { status: 404 }
       );
@@ -81,7 +95,7 @@ export async function PATCH(
 
     const message = error instanceof Error ? error.message : "Database update failed";
     console.error(`[/api/admin/rfq/${id}] Update failed: ${message}`);
-    return NextResponse.json(
+    return adminJsonResponse(
       { success: false, message: "Unable to update RFQ." },
       { status: 503 }
     );

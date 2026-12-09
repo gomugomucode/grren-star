@@ -66,7 +66,18 @@ UPSTASH_REDIS_REST_TOKEN=
 - Daily AI quotas (`3` AI answers/IP/day and `100` global AI answers/day) use Upstash Redis (`INCR` + `EXPIREAT`) when configured, or fall back to in-memory counters; once a quota is reached, visitors still receive keyword retrieval answers (`aiLimited: true`).
 - Visitor IPs are SHA-256 hashed with `IP_HASH_SALT` and never stored or logged in raw form.
 
-### 4. Run the development server
+### 4. Admin Portal Authentication (`/admin`)
+
+The internal portal (`/admin`) requires `ADMIN_SESSION_SECRET` (minimum 32 high-entropy characters) and `ADMIN_PASSWORD_HASH` (required in production; plaintext `ADMIN_PASSWORD` is rejected when `NODE_ENV=production`).
+
+Generate a strong session secret and `scrypt` password hash without placing your password in shell history:
+
+```bash
+node -e "console.log('ADMIN_SESSION_SECRET=' + require('crypto').randomBytes(32).toString('base64url'))"
+node -e "const c=require('crypto'),rl=require('readline').createInterface({input:process.stdin,output:process.stdout});rl.question('Admin password: ',p=>{const s=c.randomBytes(16).toString('hex');const h=c.scryptSync(p.trim(),s,64).toString('hex');console.log('ADMIN_PASSWORD_HASH=scrypt$'+s+'$'+h);rl.close();});"
+```
+
+### 5. Run the development server
 
 ```bash
 npm run dev
@@ -74,14 +85,27 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000).
 
-### 5. Typecheck, lint, test, and production build
+### 6. Typecheck, lint, test, and production build
 
 ```bash
+npm ci --dry-run
+npx prisma validate
+npx prisma generate
 npx tsc --noEmit
 npm run lint
-npm test
+npm test -- --runInBand
 npm run build
 npm start
+```
+
+### 7. Database Migrations (Prisma + PostgreSQL)
+
+Apply additive schema migrations forward-only (never run `migrate reset` against production):
+
+```bash
+npx prisma validate
+npx prisma migrate deploy
+npx prisma migrate status
 ```
 
 ## Project Structure

@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { Bot, Calendar, Database, Eye, Mail, MessageSquare } from "lucide-react";
+import { Bot, Calendar, Database, Eye, Mail } from "lucide-react";
 
 export default function HowItWorks() {
   const steps = [

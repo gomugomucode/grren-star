@@ -1,5 +1,23 @@
 import { getPrismaClient } from "@/lib/prisma";
 import type { LeadStatusValue, RfqStatusValue } from "@/lib/admin-validation";
+import {
+  buildEnquiryUpdateActivities,
+  RecordNotFoundError,
+  serializeActivity,
+  type EnquiryEntityTypeValue,
+  type SerializedActivity,
+} from "@/lib/enquiry-activity";
+
+export type ActivityRow = {
+  id: string;
+  entityType: EnquiryEntityTypeValue;
+  leadId: string | null;
+  rfqId: string | null;
+  type: "CREATED" | "STATUS_CHANGED" | "FOLLOW_UP_CHANGED" | "NOTE_ADDED" | "ASSIGNMENT_CHANGED";
+  actor: string;
+  details: unknown;
+  createdAt: Date;
+};
 
 export type SerializedLead = {
   id: string;
@@ -18,6 +36,7 @@ export type SerializedLead = {
   emailError: string | null;
   createdAt: string;
   updatedAt: string;
+  activities: SerializedActivity[];
 };
 
 export type SerializedRfq = {
@@ -39,6 +58,7 @@ export type SerializedRfq = {
   emailError: string | null;
   createdAt: string;
   updatedAt: string;
+  activities: SerializedActivity[];
 };
 
 export type PaginatedResult<T> = {
@@ -66,12 +86,14 @@ export function serializeLead(row: {
   emailError: string | null;
   createdAt: Date;
   updatedAt: Date;
+  activities?: ActivityRow[];
 }): SerializedLead {
   return {
     ...row,
     followUpAt: row.followUpAt ? row.followUpAt.toISOString() : null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
+    activities: (row.activities ?? []).map(serializeActivity),
   };
 }
 
@@ -94,14 +116,23 @@ export function serializeRfq(row: {
   emailError: string | null;
   createdAt: Date;
   updatedAt: Date;
+  activities?: ActivityRow[];
 }): SerializedRfq {
   return {
     ...row,
     followUpAt: row.followUpAt ? row.followUpAt.toISOString() : null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
+    activities: (row.activities ?? []).map(serializeActivity),
   };
 }
+
+const ACTIVITY_INCLUDE = {
+  activities: {
+    orderBy: { createdAt: "desc" as const },
+    take: 25,
+  },
+};
 
 export async function queryLeads({
   q,
@@ -142,6 +173,7 @@ export async function queryLeads({
       orderBy: { createdAt: "desc" },
       skip,
       take: pageSize,
+      include: ACTIVITY_INCLUDE,
     }),
     prisma.lead.count({ where }),
   ]);
@@ -195,6 +227,7 @@ export async function queryRfqs({
       orderBy: { createdAt: "desc" },
       skip,
       take: pageSize,
+      include: ACTIVITY_INCLUDE,
     }),
     prisma.rfqRequest.count({ where }),
   ]);
@@ -206,4 +239,132 @@ export async function queryRfqs({
     pageSize,
     totalPages: Math.max(1, Math.ceil(total / pageSize)),
   };
+}
+
+type UpdateFields<TStatus extends string> = {
+  status?: TStatus;
+  followUpAt?: Date | null;
+  internalNotes?: string | null;
+  assignedTo?: string | null;
+};
+
+type ExistingAuditSnapshot = {
+  status: string;
+  followUpAt: Date | null;
+  internalNotes: string | null;
+  assignedTo: string | null;
+};
+
+export async function updateLeadWithActivity({
+  id,
+  data,
+  actor,
+  sessionJti,
+}: {
+  id: string;
+  data: UpdateFields<LeadStatusValue>;
+  actor: string;
+  sessionJti: string;
+}): Promise<SerializedLead | null> {
+  const prisma = getPrismaClient();
+  if (!prisma) return null;
+
+  const updated = await prisma.$transaction(async (tx) => {
+    const existing: ExistingAuditSnapshot | null = await tx.lead.findUnique({
+      where: { id },
+      select: {
+        status: true,
+        followUpAt: true,
+        internalNotes: true,
+        assignedTo: true,
+      },
+    });
+    if (!existing) {
+      throw new RecordNotFoundError("Lead not found.");
+    }
+
+    const activitiesToCreate = buildEnquiryUpdateActivities({
+      entityType: "LEAD",
+      recordId: id,
+      existing,
+      next: data,
+      actor,
+      sessionJti,
+    });
+
+    await tx.lead.update({
+      where: { id },
+      data,
+    });
+
+    if (activitiesToCreate.length > 0) {
+      await tx.enquiryActivity.createMany({
+        data: activitiesToCreate,
+      });
+    }
+
+    return tx.lead.findUniqueOrThrow({
+      where: { id },
+      include: ACTIVITY_INCLUDE,
+    });
+  });
+
+  return serializeLead(updated);
+}
+
+export async function updateRfqWithActivity({
+  id,
+  data,
+  actor,
+  sessionJti,
+}: {
+  id: string;
+  data: UpdateFields<RfqStatusValue>;
+  actor: string;
+  sessionJti: string;
+}): Promise<SerializedRfq | null> {
+  const prisma = getPrismaClient();
+  if (!prisma) return null;
+
+  const updated = await prisma.$transaction(async (tx) => {
+    const existing: ExistingAuditSnapshot | null = await tx.rfqRequest.findUnique({
+      where: { id },
+      select: {
+        status: true,
+        followUpAt: true,
+        internalNotes: true,
+        assignedTo: true,
+      },
+    });
+    if (!existing) {
+      throw new RecordNotFoundError("RFQ not found.");
+    }
+
+    const activitiesToCreate = buildEnquiryUpdateActivities({
+      entityType: "RFQ",
+      recordId: id,
+      existing,
+      next: data,
+      actor,
+      sessionJti,
+    });
+
+    await tx.rfqRequest.update({
+      where: { id },
+      data,
+    });
+
+    if (activitiesToCreate.length > 0) {
+      await tx.enquiryActivity.createMany({
+        data: activitiesToCreate,
+      });
+    }
+
+    return tx.rfqRequest.findUniqueOrThrow({
+      where: { id },
+      include: ACTIVITY_INCLUDE,
+    });
+  });
+
+  return serializeRfq(updated);
 }

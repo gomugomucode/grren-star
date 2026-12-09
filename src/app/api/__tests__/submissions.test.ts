@@ -5,8 +5,23 @@ const mockLeadCreate = jest.fn();
 const mockLeadUpdate = jest.fn();
 const mockRfqCreate = jest.fn();
 const mockRfqUpdate = jest.fn();
+const mockActivityCreate = jest.fn();
 const mockSendLeadNotification = jest.fn();
 const mockSendRfqNotification = jest.fn();
+
+const mockTxClient = {
+  lead: {
+    create: (...args: unknown[]) => mockLeadCreate(...args),
+    update: (...args: unknown[]) => mockLeadUpdate(...args),
+  },
+  rfqRequest: {
+    create: (...args: unknown[]) => mockRfqCreate(...args),
+    update: (...args: unknown[]) => mockRfqUpdate(...args),
+  },
+  enquiryActivity: {
+    create: (...args: unknown[]) => mockActivityCreate(...args),
+  },
+};
 
 jest.mock("../../../lib/prisma", () => ({
   __esModule: true,
@@ -14,14 +29,9 @@ jest.mock("../../../lib/prisma", () => ({
   getPrismaClient: () =>
     process.env.DATABASE_URL?.trim()
       ? {
-          lead: {
-            create: (...args: unknown[]) => mockLeadCreate(...args),
-            update: (...args: unknown[]) => mockLeadUpdate(...args),
-          },
-          rfqRequest: {
-            create: (...args: unknown[]) => mockRfqCreate(...args),
-            update: (...args: unknown[]) => mockRfqUpdate(...args),
-          },
+          ...mockTxClient,
+          $transaction: async <T>(fn: (tx: typeof mockTxClient) => Promise<T>) =>
+            fn(mockTxClient),
         }
       : null,
 }));
@@ -81,6 +91,8 @@ describe("POST /api/leads and POST /api/rfq reliability", () => {
     mockLeadUpdate.mockReset();
     mockRfqCreate.mockReset();
     mockRfqUpdate.mockReset();
+    mockActivityCreate.mockReset();
+    mockActivityCreate.mockResolvedValue({ id: "act-1" });
     mockSendLeadNotification.mockReset();
     mockSendRfqNotification.mockReset();
     process.env = { ...originalEnv };
@@ -150,7 +162,24 @@ describe("POST /api/leads and POST /api/rfq reliability", () => {
     });
     expect(mockLeadCreate).toHaveBeenCalledWith({
       data: expect.objectContaining({ source: "contact_page" }),
+      select: expect.objectContaining({
+        id: true,
+        status: true,
+      }),
     });
+    const selectArg = mockLeadCreate.mock.calls[0][0].select;
+    expect(selectArg).not.toHaveProperty("internalNotes");
+    expect(selectArg).not.toHaveProperty("assignedTo");
+    expect(mockActivityCreate).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        entityType: "LEAD",
+        leadId: "lead-real-1",
+        type: "CREATED",
+        actor: "public_submission",
+        details: { source: "contact_page" },
+      }),
+    });
+    expect(json.lead).not.toHaveProperty("internalNotes");
     expect(mockLeadUpdate).toHaveBeenCalledWith({
       where: { id: "lead-real-1" },
       data: {

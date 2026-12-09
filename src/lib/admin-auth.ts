@@ -7,9 +7,18 @@ import {
 } from "node:crypto";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
+import { getPrismaClient, isDatabaseConfigured } from "@/lib/prisma";
+import { getRedisClient, isRedisRateLimitConfigured } from "@/lib/rate-limit";
 
 export const ADMIN_SESSION_COOKIE = "gs_admin_session";
+export const MIN_SESSION_SECRET_LENGTH = 32;
 const SESSION_TTL_SECONDS = 8 * 60 * 60; // 8 hours
+const REVOKED_SESSION_REDIS_PREFIX = "gs:admin:revoked:";
+
+const WEAK_SECRET_PATTERN =
+  /(changeme|change-me|default|dev-secret|dev_secret|development|example|placeholder|replace-me|your-secret|test-admin-secret|test-secret|secret123|12345678)/i;
+
+const revokedInMemorySessions = new Map<string, number>();
 
 export type AdminSession = {
   sub: "admin";
@@ -18,20 +27,80 @@ export type AdminSession = {
   jti: string;
 };
 
+function isProductionEnv(): boolean {
+  return process.env.NODE_ENV === "production";
+}
+
+function isStrongSessionSecret(secret: string | undefined): secret is string {
+  if (!secret) return false;
+  const trimmed = secret.trim();
+  if (trimmed.length < MIN_SESSION_SECRET_LENGTH) return false;
+  if (new Set(trimmed).size < 8) return false;
+  if (isProductionEnv() && WEAK_SECRET_PATTERN.test(trimmed)) {
+    return false;
+  }
+  return true;
+}
+
 function getSessionSecret(): string | null {
   const secret = process.env.ADMIN_SESSION_SECRET?.trim();
-  if (!secret || secret.length < 16) {
+  if (!isStrongSessionSecret(secret)) {
     return null;
   }
   return secret;
 }
 
+function parseScryptPasswordHash(
+  rawHash: string | undefined
+): { saltHex: string; expectedHex: string } | null {
+  if (!rawHash) return null;
+  const parts = rawHash.trim().split("$");
+  if (parts.length !== 3 || parts[0] !== "scrypt") {
+    return null;
+  }
+  const [, saltHex, expectedHex] = parts;
+  if (
+    !/^[0-9a-f]{32,128}$/i.test(saltHex) ||
+    !/^[0-9a-f]{64,256}$/i.test(expectedHex)
+  ) {
+    return null;
+  }
+  return { saltHex, expectedHex };
+}
+
+export function getAdminAuthMisconfigurationReason(): string | null {
+  const secret = process.env.ADMIN_SESSION_SECRET?.trim();
+  if (!secret) {
+    return "ADMIN_SESSION_SECRET is missing.";
+  }
+  if (!isStrongSessionSecret(secret)) {
+    return isProductionEnv()
+      ? "ADMIN_SESSION_SECRET is missing, shorter than 32 characters, low-entropy, or uses a placeholder value."
+      : "ADMIN_SESSION_SECRET must be at least 32 characters with sufficient entropy.";
+  }
+
+  const rawHash = process.env.ADMIN_PASSWORD_HASH?.trim();
+  if (rawHash) {
+    if (!parseScryptPasswordHash(rawHash)) {
+      return "ADMIN_PASSWORD_HASH must use valid scrypt$<saltHex>$<hashHex> formatting.";
+    }
+    return null;
+  }
+
+  if (isProductionEnv()) {
+    return "ADMIN_PASSWORD_HASH is required in production (plaintext ADMIN_PASSWORD is not accepted).";
+  }
+
+  const plainPassword = process.env.ADMIN_PASSWORD?.trim();
+  if (!plainPassword) {
+    return "Set ADMIN_PASSWORD_HASH (recommended) or ADMIN_PASSWORD.";
+  }
+
+  return null;
+}
+
 export function isAdminAuthConfigured(): boolean {
-  const hasSecret = getSessionSecret() !== null;
-  const hasPassword = Boolean(
-    process.env.ADMIN_PASSWORD_HASH?.trim() || process.env.ADMIN_PASSWORD?.trim()
-  );
-  return hasSecret && hasPassword;
+  return getAdminAuthMisconfigurationReason() === null;
 }
 
 function constantTimeStringMatch(a: string, b: string): boolean {
@@ -49,21 +118,28 @@ export function createScryptPasswordHash(password: string): string {
 export function verifyAdminPassword(candidate: string): boolean {
   if (!candidate) return false;
 
-  const configuredHash = process.env.ADMIN_PASSWORD_HASH?.trim();
-  if (configuredHash) {
-    const parts = configuredHash.split("$");
-    if (parts.length !== 3 || parts[0] !== "scrypt") {
+  const rawHash = process.env.ADMIN_PASSWORD_HASH?.trim();
+  if (rawHash) {
+    const parsedHash = parseScryptPasswordHash(rawHash);
+    if (!parsedHash) {
       return false;
     }
-    const [, saltHex, expectedHex] = parts;
-    if (!saltHex || !expectedHex) return false;
     try {
-      const expected = Buffer.from(expectedHex, "hex");
-      const actual = scryptSync(candidate, saltHex, expected.length);
-      return expected.length > 0 && expected.length === actual.length && timingSafeEqual(expected, actual);
+      const expected = Buffer.from(parsedHash.expectedHex, "hex");
+      const actual = scryptSync(candidate, parsedHash.saltHex, expected.length);
+      return (
+        expected.length > 0 &&
+        expected.length === actual.length &&
+        timingSafeEqual(expected, actual)
+      );
     } catch {
       return false;
     }
+  }
+
+  // Production fails closed without ADMIN_PASSWORD_HASH; never accept plaintext dev passwords in production.
+  if (isProductionEnv()) {
+    return false;
   }
 
   const configuredPassword = process.env.ADMIN_PASSWORD?.trim();
@@ -78,7 +154,9 @@ function signPayload(encodedPayload: string, secret: string): string {
   return createHmac("sha256", secret).update(encodedPayload).digest("base64url");
 }
 
-export function createAdminSessionToken(nowSec = Math.floor(Date.now() / 1000)): string | null {
+export function createAdminSessionToken(
+  nowSec = Math.floor(Date.now() / 1000)
+): string | null {
   const secret = getSessionSecret();
   if (!secret) return null;
 
@@ -92,6 +170,157 @@ export function createAdminSessionToken(nowSec = Math.floor(Date.now() / 1000)):
   const encoded = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
   const signature = signPayload(encoded, secret);
   return `${encoded}.${signature}`;
+}
+
+function pruneInMemoryRevocations(nowSec = Math.floor(Date.now() / 1000)): void {
+  if (revokedInMemorySessions.size <= 500) return;
+  for (const [jti, exp] of revokedInMemorySessions.entries()) {
+    if (exp <= nowSec) {
+      revokedInMemorySessions.delete(jti);
+    }
+  }
+}
+
+export function resetInMemoryRevokedSessions(): void {
+  revokedInMemorySessions.clear();
+}
+
+export async function revokeAdminSession(session: AdminSession): Promise<void> {
+  const nowSec = Math.floor(Date.now() / 1000);
+  const ttlSec = Math.max(1, session.exp - nowSec);
+
+  pruneInMemoryRevocations(nowSec);
+  revokedInMemorySessions.set(session.jti, session.exp);
+
+  const persistenceErrors: string[] = [];
+
+  if (isRedisRateLimitConfigured()) {
+    const redis = getRedisClient();
+    if (redis) {
+      try {
+        await redis.set(`${REVOKED_SESSION_REDIS_PREFIX}${session.jti}`, "1", {
+          ex: ttlSec,
+        });
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : "Redis error";
+        persistenceErrors.push(`redis: ${msg}`);
+      }
+    }
+  }
+
+  if (isDatabaseConfigured()) {
+    const prisma = getPrismaClient();
+    const table = (prisma as { revokedAdminSession?: { upsert: (args: unknown) => Promise<unknown> } } | null)
+      ?.revokedAdminSession;
+    if (table) {
+      try {
+        await table.upsert({
+          where: { jti: session.jti },
+          update: { expiresAt: new Date(session.exp * 1000) },
+          create: {
+            jti: session.jti,
+            expiresAt: new Date(session.exp * 1000),
+          },
+        });
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : "Database error";
+        persistenceErrors.push(`db: ${msg}`);
+      }
+    } else if (prisma) {
+      persistenceErrors.push("db: revokedAdminSession model is unavailable");
+    }
+  }
+
+  if (persistenceErrors.length > 0) {
+    console.error(
+      `[AdminAuth] Failed to persist session revocation: ${persistenceErrors.join("; ")}`
+    );
+    const configuredBackends =
+      Number(isRedisRateLimitConfigured()) + Number(isDatabaseConfigured());
+    if (configuredBackends > 0 && persistenceErrors.length >= configuredBackends) {
+      throw new Error("Unable to persist session revocation.");
+    }
+  }
+}
+
+export async function isAdminSessionRevoked(
+  jti: string,
+  nowSec = Math.floor(Date.now() / 1000)
+): Promise<boolean> {
+  if (!/^[0-9a-fA-F]{16,64}$/.test(jti)) {
+    return true;
+  }
+
+  const memExp = revokedInMemorySessions.get(jti);
+  if (typeof memExp === "number") {
+    if (memExp > nowSec) {
+      return true;
+    }
+    revokedInMemorySessions.delete(jti);
+  }
+
+  let checkedRedis = false;
+  let redisHealthy = false;
+  if (isRedisRateLimitConfigured()) {
+    checkedRedis = true;
+    const redis = getRedisClient();
+    if (redis) {
+      try {
+        const found = await redis.get<string | number>(
+          `${REVOKED_SESSION_REDIS_PREFIX}${jti}`
+        );
+        redisHealthy = true;
+        if (found !== null && found !== undefined) {
+          revokedInMemorySessions.set(jti, nowSec + SESSION_TTL_SECONDS);
+          return true;
+        }
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : "Redis lookup failed";
+        console.error(`[AdminAuth] Redis revocation check failed: ${msg}`);
+      }
+    }
+  }
+
+  let checkedDb = false;
+  let dbHealthy = false;
+  if (isDatabaseConfigured()) {
+    const prisma = getPrismaClient();
+    const table = (
+      prisma as {
+        revokedAdminSession?: {
+          findUnique: (args: unknown) => Promise<{ jti: string } | null>;
+        };
+      } | null
+    )?.revokedAdminSession;
+
+    if (table) {
+      checkedDb = true;
+      try {
+        const record = await table.findUnique({
+          where: { jti },
+          select: { jti: true },
+        });
+        dbHealthy = true;
+        if (record) {
+          revokedInMemorySessions.set(jti, nowSec + SESSION_TTL_SECONDS);
+          return true;
+        }
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : "Database lookup failed";
+        console.error(`[AdminAuth] Database revocation check failed: ${msg}`);
+      }
+    } else if (prisma) {
+      checkedDb = true;
+      console.error("[AdminAuth] Database revocation table is unavailable.");
+    }
+  }
+
+  // Fail closed when a configured revocation backend cannot be verified.
+  if ((checkedRedis || checkedDb) && !redisHealthy && !dbHealthy) {
+    return true;
+  }
+
+  return false;
 }
 
 export function verifyAdminSessionToken(
@@ -129,6 +358,11 @@ export function verifyAdminSessionToken(
       return null;
     }
 
+    const memExp = revokedInMemorySessions.get(parsed.jti);
+    if (typeof memExp === "number" && memExp > nowSec) {
+      return null;
+    }
+
     return parsed as AdminSession;
   } catch {
     return null;
@@ -143,7 +377,11 @@ function parseCookieHeader(cookieHeader: string | null, name: string): string | 
     if (eqIndex <= 0) continue;
     const key = pair.slice(0, eqIndex).trim();
     if (key === name) {
-      return decodeURIComponent(pair.slice(eqIndex + 1).trim());
+      try {
+        return decodeURIComponent(pair.slice(eqIndex + 1).trim());
+      } catch {
+        return null;
+      }
     }
   }
   return null;
@@ -153,22 +391,49 @@ export async function getAdminSession(): Promise<AdminSession | null> {
   if (!isAdminAuthConfigured()) return null;
   const cookieStore = await cookies();
   const token = cookieStore.get(ADMIN_SESSION_COOKIE)?.value;
-  return verifyAdminSessionToken(token);
+  const session = verifyAdminSessionToken(token);
+  if (!session) return null;
+  if (await isAdminSessionRevoked(session.jti)) {
+    return null;
+  }
+  return session;
 }
 
-export function getAdminSessionFromRequest(request: Request): AdminSession | null {
+export async function getAdminSessionFromRequest(
+  request: Request
+): Promise<AdminSession | null> {
   if (!isAdminAuthConfigured()) return null;
   const token = parseCookieHeader(request.headers.get("cookie"), ADMIN_SESSION_COOKIE);
-  return verifyAdminSessionToken(token);
+  const session = verifyAdminSessionToken(token);
+  if (!session) return null;
+  if (await isAdminSessionRevoked(session.jti)) {
+    return null;
+  }
+  return session;
 }
 
-export function requireAdminRequest(
+export function adminJsonResponse(
+  body: Record<string, unknown>,
+  init?: ResponseInit
+): NextResponse {
+  const headers = new Headers(init?.headers);
+  headers.set("Cache-Control", "no-store, private");
+  headers.set("Pragma", "no-cache");
+  return NextResponse.json(body, {
+    ...init,
+    headers,
+  });
+}
+
+export async function requireAdminRequest(
   request: Request
-): { authorized: true; session: AdminSession } | { authorized: false; response: NextResponse } {
+): Promise<
+  { authorized: true; session: AdminSession } | { authorized: false; response: NextResponse }
+> {
   if (!isAdminAuthConfigured()) {
     return {
       authorized: false,
-      response: NextResponse.json(
+      response: adminJsonResponse(
         {
           success: false,
           message: "Admin authentication is not configured on the server.",
@@ -178,11 +443,11 @@ export function requireAdminRequest(
     };
   }
 
-  const session = getAdminSessionFromRequest(request);
+  const session = await getAdminSessionFromRequest(request);
   if (!session) {
     return {
       authorized: false,
-      response: NextResponse.json(
+      response: adminJsonResponse(
         { success: false, message: "Authentication required." },
         { status: 401 }
       ),
@@ -193,12 +458,20 @@ export function requireAdminRequest(
 }
 
 export function verifySameOriginRequest(request: Request): boolean {
+  const secFetchSite = request.headers.get("sec-fetch-site")?.trim().toLowerCase();
+  if (secFetchSite && secFetchSite !== "same-origin" && secFetchSite !== "none") {
+    return false;
+  }
+
   const hostHeader =
     request.headers.get("x-forwarded-host") || request.headers.get("host");
   const expectedHost = hostHeader?.split(",")[0]?.trim().toLowerCase();
 
   const origin = request.headers.get("origin");
   if (origin) {
+    if (origin.trim().toLowerCase() === "null") {
+      return false;
+    }
     try {
       const parsedOrigin = new URL(origin);
       if (expectedHost) {
@@ -223,8 +496,13 @@ export function verifySameOriginRequest(request: Request): boolean {
     }
   }
 
-  // Same-origin non-browser/fetch calls without Origin/Referer must still match JSON content-type on mutations
+  // Same-origin non-browser/fetch calls without Origin/Referer remain allowed when Sec-Fetch-Site isn't cross-site.
   return true;
+}
+
+export function hasJsonContentType(request: Request): boolean {
+  const contentType = request.headers.get("content-type")?.toLowerCase() ?? "";
+  return contentType.includes("application/json");
 }
 
 export function getAdminCookieOptions(maxAge = SESSION_TTL_SECONDS) {
@@ -233,7 +511,7 @@ export function getAdminCookieOptions(maxAge = SESSION_TTL_SECONDS) {
     httpOnly: true,
     sameSite: "lax" as const,
     path: "/",
-    secure: process.env.NODE_ENV === "production",
+    secure: isProductionEnv(),
     maxAge,
   };
 }

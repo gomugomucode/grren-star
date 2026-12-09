@@ -33,14 +33,18 @@ export async function generateMetadata({ params }: BrandPageProps): Promise<Meta
     return {};
   }
 
+  const brandDisplayName =
+    brand.name.trim() ||
+    `${brand.slug.charAt(0).toUpperCase()}${brand.slug.slice(1)}`;
+
   return {
-    title: `${brand.name} Automation Systems | ${siteConfig.name}`,
+    title: `${brandDisplayName} Automation Systems | ${siteConfig.name}`,
     description: brand.description,
     alternates: {
       canonical: new URL(`/brands/${brand.slug}`, siteConfig.siteUrl).toString(),
     },
     openGraph: {
-      title: `${brand.name} | ${siteConfig.name}`,
+      title: `${brandDisplayName} | ${siteConfig.name}`,
       description: brand.description,
       url: new URL(`/brands/${brand.slug}`, siteConfig.siteUrl),
       siteName: siteConfig.name,
@@ -58,9 +62,12 @@ export default async function BrandDetailPage({ params }: BrandPageProps) {
     notFound();
   }
 
+  const brandDisplayName =
+    brand.name.trim() ||
+    `${brand.slug.charAt(0).toUpperCase()}${brand.slug.slice(1)}`;
   const brandProducts = products.filter((product) => product.brandSlug === brand.slug);
   const statusLabel = getDealerStatusLabel(brand.dealerStatus);
-  const whatsappMessage = `Hello ${siteConfig.name}, I would like pricing and availability for ${brand.name} automation products.`;
+  const whatsappMessage = `Hello ${siteConfig.name}, I would like pricing and availability for ${brandDisplayName} automation products.`;
 
   return (
     <div className="flex min-h-screen flex-col bg-white text-slate-900 font-sans">
@@ -81,7 +88,7 @@ export default async function BrandDetailPage({ params }: BrandPageProps) {
                 Brands
               </Link>
               <ChevronRight className="h-3 w-3" />
-              <span className="text-slate-900">{brand.name}</span>
+              <span className="text-slate-900">{brandDisplayName}</span>
             </nav>
 
             <div className="max-w-3xl">

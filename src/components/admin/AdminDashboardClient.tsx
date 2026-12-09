@@ -72,6 +72,55 @@ function emailBadgeClass(emailStatus: string): string {
   return "bg-amber-50 text-amber-800 border-amber-200";
 }
 
+function formatActivityLabel(type: string): string {
+  switch (type) {
+    case "CREATED":
+      return "Enquiry Created";
+    case "STATUS_CHANGED":
+      return "Status Changed";
+    case "FOLLOW_UP_CHANGED":
+      return "Follow-up Updated";
+    case "NOTE_ADDED":
+      return "Note Updated";
+    case "ASSIGNMENT_CHANGED":
+      return "Assignment Changed";
+    default:
+      return type;
+  }
+}
+
+function formatActivityDetails(
+  type: string,
+  details: Record<string, unknown> | null
+): string | null {
+  if (!details) return null;
+  if (type === "CREATED" && typeof details.source === "string") {
+    return `Source: ${details.source}`;
+  }
+  if (type === "STATUS_CHANGED") {
+    return `${String(details.previousStatus ?? "—")} → ${String(details.newStatus ?? "—")}`;
+  }
+  if (type === "ASSIGNMENT_CHANGED") {
+    return `${String(details.previousAssignedTo ?? "Unassigned")} → ${String(details.newAssignedTo ?? "Unassigned")}`;
+  }
+  if (type === "FOLLOW_UP_CHANGED") {
+    const prev =
+      typeof details.previousFollowUpAt === "string"
+        ? details.previousFollowUpAt.slice(0, 10)
+        : "None";
+    const next =
+      typeof details.newFollowUpAt === "string"
+        ? details.newFollowUpAt.slice(0, 10)
+        : "Cleared";
+    return `${prev} → ${next}`;
+  }
+  if (type === "NOTE_ADDED") {
+    if (details.action === "cleared") return "Note cleared";
+    return typeof details.note === "string" ? details.note : "Internal note saved";
+  }
+  return null;
+}
+
 function RecordEditorPanel({
   item,
   tab,
@@ -290,6 +339,42 @@ function RecordEditorPanel({
           {saving ? "Saving..." : "Save Changes"}
         </button>
       </form>
+
+      <div className="pt-4 border-t border-slate-200">
+        <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 mb-2.5">
+          Activity History
+        </h3>
+        {item.activities && item.activities.length > 0 ? (
+          <ul className="space-y-2 max-h-56 overflow-y-auto pr-1">
+            {item.activities.map((activity) => {
+              const summary = formatActivityDetails(activity.type, activity.details);
+              return (
+                <li
+                  key={activity.id}
+                  className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-slate-900">
+                      {formatActivityLabel(activity.type)}
+                    </span>
+                    <span className="text-[11px] text-slate-400">
+                      {formatDateTime(activity.createdAt)}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 text-[11px] text-slate-500">
+                    Actor: {activity.actor}
+                  </p>
+                  {summary ? (
+                    <p className="mt-1 whitespace-pre-wrap text-slate-700">{summary}</p>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p className="text-xs text-slate-400">No recorded activity yet.</p>
+        )}
+      </div>
     </div>
   );
 }

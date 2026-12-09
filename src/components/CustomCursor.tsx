@@ -1,11 +1,27 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { motion, useMotionValue, useSpring } from "framer-motion";
+
+const FINE_POINTER_QUERY = "(hover: hover) and (pointer: fine)";
+
+function subscribeFinePointer(callback: () => void): () => void {
+  const mq = window.matchMedia(FINE_POINTER_QUERY);
+  mq.addEventListener("change", callback);
+  return () => mq.removeEventListener("change", callback);
+}
+
+function getFinePointerSnapshot(): boolean {
+  return window.matchMedia(FINE_POINTER_QUERY).matches;
+}
 
 export default function CustomCursor() {
   const [isHovering, setIsHovering] = useState(false);
-  const [isMobile, setIsMobile] = useState(true);
+  const hasFinePointer = useSyncExternalStore(
+    subscribeFinePointer,
+    getFinePointerSnapshot,
+    () => false
+  );
 
   // Use motion values for smoother tracking
   const cursorX = useMotionValue(-100);
@@ -17,12 +33,7 @@ export default function CustomCursor() {
   const smoothY = useSpring(cursorY, springConfig);
 
   useEffect(() => {
-    // Check if device has a fine pointer (mouse)
-    if (window.matchMedia("(hover: hover) and (pointer: fine)").matches) {
-      setIsMobile(false);
-    } else {
-      return;
-    }
+    if (!hasFinePointer) return;
 
     const moveCursor = (e: MouseEvent) => {
       cursorX.set(e.clientX - 16); // Center the 32px cursor
@@ -51,9 +62,9 @@ export default function CustomCursor() {
       window.removeEventListener("mousemove", moveCursor);
       window.removeEventListener("mouseover", handleMouseOver);
     };
-  }, [cursorX, cursorY]);
+  }, [hasFinePointer, cursorX, cursorY]);
 
-  if (isMobile) return null;
+  if (!hasFinePointer) return null;
 
   return (
     <motion.div
