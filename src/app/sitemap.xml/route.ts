@@ -17,13 +17,22 @@ const routes = [
   ...servicePages.map((service) => `/services/${service.slug}`),
 ];
 
+function escapeXml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+}
+
 export function GET() {
   const baseUrl = siteConfig.siteUrl.replace(/\/$/, "");
   const urlEntries = routes
-    .map(
-      (route) =>
-        `  <url>\n    <loc>${baseUrl}${route}</loc>\n    <changefreq>weekly</changefreq>\n    <priority>${route === "/" ? "1.0" : "0.7"}</priority>\n  </url>`,
-    )
+    .map((route) => {
+      const loc = escapeXml(`${baseUrl}${route}`);
+      return `  <url>\n    <loc>${loc}</loc>\n    <changefreq>weekly</changefreq>\n    <priority>${route === "/" ? "1.0" : "0.7"}</priority>\n  </url>`;
+    })
     .join("\n");
 
   const sitemap = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urlEntries}\n</urlset>`;
@@ -31,6 +40,7 @@ export function GET() {
   return new NextResponse(sitemap, {
     headers: {
       "Content-Type": "application/xml; charset=UTF-8",
+      "Cache-Control": "public, max-age=3600, s-maxage=3600",
     },
   });
 }

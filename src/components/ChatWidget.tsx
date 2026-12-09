@@ -5,7 +5,6 @@ import Image from "next/image";
 import Link from "next/link";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { MessageCircle, MessageSquare, Phone, Send, X } from "lucide-react";
-import { products } from "@/lib/products";
 import { getTelLink, getWhatsAppLink, siteConfig } from "@/lib/site-config";
 
 type ChatSource = {
@@ -74,7 +73,11 @@ const INITIAL_WELCOME_MESSAGE: ChatMessage = {
   text: `Welcome to ${siteConfig.name}. Ask me about our products, how to use them, or how to install them.`,
 };
 
-const PRODUCT_SUGGESTIONS = products.slice(0, 3).map((product) => product.title);
+const PRODUCT_SUGGESTIONS = [
+  "Automatic Sliding Gate",
+  "Automatic Swing Gate",
+  "Automatic Rolling Shutters",
+];
 
 const GENERAL_FOLLOW_UPS = [
   "What products can I see?",

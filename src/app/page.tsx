@@ -10,6 +10,7 @@ import Products from "@/components/Products";
 import ContactCTA from "@/components/ContactCTA";
 import Footer from "@/components/Footer";
 import { homepageFaqs } from "@/lib/home-content";
+import { products } from "@/lib/products";
 import { siteConfig } from "@/lib/site-config";
 
 export const metadata: Metadata = {
@@ -92,6 +93,15 @@ const homepageJsonLd = [
 ];
 
 export default function Home() {
+  const featuredProducts = products
+    .slice(0, 3)
+    .map(({ slug, image, title, description }) => ({
+      slug,
+      image,
+      title,
+      description,
+    }));
+
   return (
     <div className="flex flex-col min-h-screen bg-white text-slate-900 overflow-x-hidden font-sans">
       <Navbar />
@@ -100,7 +110,7 @@ export default function Home() {
         <Hero />
         <ProductDiagram />
         <DeaSection />
-        <Products limit={3} />
+        <Products limit={3} items={featuredProducts} totalCount={products.length} />
         <BrandsStrip />
         <AboutSection />
         <ContactCTA />

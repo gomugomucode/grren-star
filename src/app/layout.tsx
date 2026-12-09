@@ -30,9 +30,6 @@ export const metadata: Metadata = {
     shortcut: "/favicon.ico",
     apple: "/favicon.ico",
   },
-  alternates: {
-    canonical: siteConfig.siteUrl,
-  },
   openGraph: {
     title: "Greenstar Suppliers | Entrance & Home Automation Nepal",
     description: siteConfig.description,

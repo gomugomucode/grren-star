@@ -4,15 +4,22 @@ import Link from "next/link";
 import Image from "next/image";
 import { motion, Variants } from "framer-motion";
 import { ArrowRight } from "lucide-react";
-import { servicePages } from "@/lib/services";
 import { useRef } from "react";
 import gsap from "gsap";
 import { useGSAP } from "@gsap/react";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 
+export type ServiceSummary = {
+  slug: string;
+  image?: string;
+  title: string;
+  description: string;
+};
+
 gsap.registerPlugin(ScrollTrigger);
 
 interface ServiceHighlightsProps {
+  items: ServiceSummary[];
   hideHeading?: boolean;
   heading?: string;
   subtext?: string;
@@ -34,6 +41,7 @@ const item: Variants = {
 };
 
 export default function ServiceHighlights({
+  items,
   hideHeading = false,
   heading = "Pioneering Automation Solutions",
   subtext = "Discover our comprehensive suite of intelligent automation services engineered for performance, security, and convenience.",
@@ -90,7 +98,7 @@ export default function ServiceHighlights({
           viewport={{ once: true, margin: "-100px" }}
           className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-8"
         >
-          {servicePages.map((service) => {
+          {items.map((service) => {
             return (
               <motion.article 
                 key={service.slug} 

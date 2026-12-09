@@ -2,7 +2,6 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { products } from "@/lib/products";
 import { productsSectionContent } from "@/lib/home-content";
 import { motion } from "framer-motion";
 import { ArrowRight } from "lucide-react";
@@ -11,9 +10,24 @@ import gsap from "gsap";
 import { useGSAP } from "@gsap/react";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 
+export type ProductSummary = {
+  slug: string;
+  image: string;
+  title: string;
+  description: string;
+};
+
 gsap.registerPlugin(ScrollTrigger);
 
-export default function Products({ limit }: { limit?: number }) {
+export default function Products({
+  limit,
+  items,
+  totalCount,
+}: {
+  limit?: number;
+  items: ProductSummary[];
+  totalCount?: number;
+}) {
   const sectionRef = useRef<HTMLElement>(null);
 
   useGSAP(() => {
@@ -32,7 +46,8 @@ export default function Products({ limit }: { limit?: number }) {
     });
   }, { scope: sectionRef });
 
-  const displayedProducts = limit ? products.slice(0, limit) : products;
+  const displayedProducts = limit ? items.slice(0, limit) : items;
+  const availableTotal = totalCount ?? items.length;
 
   return (
     <section ref={sectionRef} id="products" className="py-24 lg:py-32 bg-white relative">
@@ -104,7 +119,7 @@ export default function Products({ limit }: { limit?: number }) {
           ))}
         </div>
         
-        {limit && products.length > limit && (
+        {limit && availableTotal > limit && (
           <div className="mt-16 flex justify-center">
             <Link 
               href="/products" 

@@ -11,6 +11,9 @@ import { siteConfig } from "@/lib/site-config";
 export const metadata: Metadata = {
   title: `About Us | ${siteConfig.name}`,
   description: aboutPageContent.metaDescription,
+  alternates: {
+    canonical: new URL("/about", siteConfig.siteUrl).toString(),
+  },
 };
 
 export default function AboutPage() {

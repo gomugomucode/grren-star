@@ -8,6 +8,9 @@ import { siteConfig } from "@/lib/site-config";
 export const metadata: Metadata = {
   title: `Contact Us | ${siteConfig.name}`,
   description: "Get in touch with Greenstar Suppliers for pricing, installation, and support.",
+  alternates: {
+    canonical: new URL("/contact", siteConfig.siteUrl).toString(),
+  },
 };
 
 export default function ContactPage() {

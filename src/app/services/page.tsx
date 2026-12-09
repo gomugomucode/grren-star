@@ -4,6 +4,7 @@ import PageHeader from "@/components/PageHeader";
 import ServiceHighlights from "@/components/ServiceHighlights";
 import FaqSection from "@/components/FaqSection";
 import Footer from "@/components/Footer";
+import { servicePages } from "@/lib/services";
 import { siteConfig } from "@/lib/site-config";
 
 export const metadata: Metadata = {
@@ -32,6 +33,13 @@ export const metadata: Metadata = {
 };
 
 export default function ServicesPage() {
+  const serviceSummaries = servicePages.map(({ slug, image, title, description }) => ({
+    slug,
+    image,
+    title,
+    description,
+  }));
+
   return (
     <div className="bg-white text-slate-900 overflow-x-hidden font-sans min-h-screen flex flex-col">
       <Navbar />
@@ -51,7 +59,7 @@ export default function ServicesPage() {
           subtitle="We deploy industrial-grade automation technology designed to secure perimeters, streamline access, and elevate the modern living experience across Nepal."
         />
 
-        <ServiceHighlights hideHeading />
+        <ServiceHighlights items={serviceSummaries} hideHeading />
 
         <div className="mt-20">
           <FaqSection

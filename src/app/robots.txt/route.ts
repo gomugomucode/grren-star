@@ -15,6 +15,7 @@ export function GET() {
   return new NextResponse(body, {
     headers: {
       "Content-Type": "text/plain; charset=UTF-8",
+      "Cache-Control": "public, max-age=3600, s-maxage=3600",
     },
   });
 }
