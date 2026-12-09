@@ -222,6 +222,23 @@ export default function ChatWidget() {
     const trimmed = rawQuestion.trim();
     if (!trimmed || isLoading) return;
 
+    const historyPayload = messages
+      .flatMap<{ role: "user" | "assistant"; text: string }>((msg) => {
+        if (msg.role === "user") {
+          return [{ role: "user" as const, text: msg.text }];
+        }
+        if (msg.role === "bot" && msg.kind === "answer") {
+          return [
+            {
+              role: "assistant" as const,
+              text: `${msg.answer.title}: ${msg.answer.summary}`,
+            },
+          ];
+        }
+        return [];
+      })
+      .slice(-4);
+
     setMessages((prev) => [
       ...prev,
       {
@@ -237,7 +254,10 @@ export default function ChatWidget() {
       const response = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ q: trimmed }),
+        body: JSON.stringify({
+          q: trimmed,
+          ...(historyPayload.length > 0 ? { history: historyPayload } : {}),
+        }),
       });
 
       if (!response.ok) {

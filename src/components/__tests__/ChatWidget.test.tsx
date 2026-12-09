@@ -138,9 +138,17 @@ describe("ChatWidget", () => {
       "/api/chat",
       expect.objectContaining({
         method: "POST",
-        body: JSON.stringify({ q: `How to use ${products[0].title}?` }),
       })
     );
+    const lastCallInit = (global.fetch as jest.Mock).mock.calls[1]?.[1] as {
+      body: string;
+    };
+    const parsedBody = JSON.parse(lastCallInit.body) as {
+      q: string;
+      history?: { role: string; text: string }[];
+    };
+    expect(parsedBody.q).toBe(`How to use ${products[0].title}?`);
+    expect(parsedBody.history?.length).toBeGreaterThan(0);
   });
 
   it("renders structured found answer card with sections, source pills, prefilled footer, and AI note when ai: true", async () => {

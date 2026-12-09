@@ -37,14 +37,29 @@ const PRODUCT_KEYWORDS = [
   "smart home",
   "access control",
   "video door",
+  "burglar alarm",
+  "centralized vacuum",
+  "fire ball",
+  "dea",
+  "ditec",
+  "omkar",
 ];
+
+const OFF_DOMAIN_TOPICS =
+  /\b(bitcoin|crypto|ethereum|weather|forecast|temperature|stock|stocks|market|share price|pizza|burger|biryani|momo|restaurant|food|recipe|football|soccer|cricket|pirated|crack|keygen|torrent|iphone|laptop|flight|hotel|movie|song|solar water heater|water heater|geyser)\b/i;
 
 function normalizeQuery(query: string): string {
   return query
     .toLowerCase()
-    .replace(/[^\p{L}\p{N}\s]/gu, " ")
+    .replace(/[^\p{L}\p{M}\p{N}\s]/gu, " ")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+export function isOffDomainQuery(query: string): boolean {
+  const normalized = normalizeQuery(query);
+  if (!normalized) return false;
+  return OFF_DOMAIN_TOPICS.test(normalized) && !mentionsSpecificProduct(normalized);
 }
 
 function mentionsSpecificProduct(normalized: string): boolean {
@@ -52,8 +67,10 @@ function mentionsSpecificProduct(normalized: string): boolean {
 }
 
 function isGreeting(normalized: string): boolean {
-  return /^(hi|hello|hey|yo|namaste|namaskar|hlo|helo|good morning|good afternoon|good evening|k xa|kasto xa|kasto cha|how are you)(\s+(there|bot|assistant|greenstar|sir|madam|bro|team))?$/.test(
-    normalized
+  return (
+    /^(hi|hello|hey|yo|namaste|namaskar|hlo|helo|good morning|good afternoon|good evening|k xa|kasto xa|kasto cha|how are you)(\s+(there|bot|assistant|greenstar|sir|madam|bro|team))?$/.test(
+      normalized
+    ) || /^(नमस्ते|नमस्कार)(\s+सर|\s+म्याडम)?$/.test(normalized)
   );
 }
 
@@ -62,14 +79,17 @@ function isAboutBot(normalized: string): boolean {
     /\b(who are you|what are you|about yourself|tell me about yourself|tell me about you|about bot|about the bot|what can you do|how can you help|your name|are you a bot)\b/.test(
       normalized
     ) ||
+    /तपाईं को हो|को हुनुहुन्छ/.test(normalized) ||
     normalized === "help" ||
     normalized === "bot"
   );
 }
 
 function isThanks(normalized: string): boolean {
-  return /^(thanks|thank you|thx|dhanyabad|ok thanks|okay thanks|bye|goodbye)(\s+.*)?$/.test(
-    normalized
+  return (
+    /^(thanks|thank you|thx|dhanyabad|ok thanks|okay thanks|bye|goodbye)(\s+.*)?$/.test(
+      normalized
+    ) || /^धन्यवाद/.test(normalized)
   );
 }
 
@@ -83,6 +103,10 @@ function isProductOverview(normalized: string): boolean {
       normalized
     ) ||
     /\bwhat do you (sell|have|offer|supply)\b/.test(normalized) ||
+    /\b(k k|ke ke|kun kun)\b.*\b(product|products|saman|items|system|systems)\b/.test(
+      normalized
+    ) ||
+    /के के सामान|कुन कुन सामान|प्रोडक्ट/.test(normalized) ||
     normalized === "products" ||
     normalized === "product" ||
     normalized === "product list"
@@ -96,6 +120,10 @@ function isServiceOverview(normalized: string): boolean {
       normalized
     ) ||
     /\b(do you|can you)\b.*\binstall\b/.test(normalized) ||
+    /\b(service|services|installation)\b.*\b(k chha|ke chha|chha|garxau|garchha)\b/.test(
+      normalized
+    ) ||
+    /के के सेवा|जडान सेवा/.test(normalized) ||
     normalized === "services" ||
     normalized === "service"
   );
@@ -103,17 +131,22 @@ function isServiceOverview(normalized: string): boolean {
 
 function isLocationOrCoverage(normalized: string): boolean {
   return (
-    /\b(where are you|your location|location|address|butwal|delivery|deliver across nepal|contact details?|phone number|email address)\b/.test(
+    (/\b(where are you|your location|location|address|butwal|delivery|deliver across nepal|contact details?|phone number|email address|kaha chha|kaha cha|kata ho|kata chha)\b/.test(
       normalized
-    ) && !mentionsSpecificProduct(normalized)
+    ) ||
+      /कहाँ छ|ठेगाना|बुटवल/.test(normalized)) &&
+    !mentionsSpecificProduct(normalized)
   );
 }
 
 function isHowToOrder(normalized: string): boolean {
+  if (OFF_DOMAIN_TOPICS.test(normalized) || mentionsSpecificProduct(normalized)) {
+    return false;
+  }
   return (
-    /\b(how to order|how do i order|how can i order|can i order|place an order|how to buy|request a quote|get a quote|rfq)\b/.test(
+    /\b(how to order|how do i order|how can i order|can i order|place an order|how to buy|request a quote|get a quote|rfq|kasari order|order kasari|kati parcha|kati parxa|pricing details?|price list)\b/.test(
       normalized
-    ) && !mentionsSpecificProduct(normalized)
+    ) || /कसरी अर्डर|अर्डर गर्ने|मूल्य कति/.test(normalized)
   );
 }
 
@@ -124,6 +157,10 @@ function isHowToOrder(normalized: string): boolean {
 export function matchPresetResponse(query: string): PresetResponse | null {
   const normalized = normalizeQuery(query);
   if (!normalized) return null;
+
+  if (isOffDomainQuery(normalized)) {
+    return null;
+  }
 
   if (isGreeting(normalized)) {
     return {
@@ -174,8 +211,9 @@ export function matchPresetResponse(query: string): PresetResponse | null {
   if (isThanks(normalized)) {
     return {
       answer: {
-        title: `Glad to help`,
-        summary: `Let me know if you want to check another automation system, or contact our team directly for availability and pricing.`,
+        title: "Glad to help",
+        summary:
+          "Let me know if you want to check another automation system, or contact our team directly for availability and pricing.",
         sections: [],
       },
       sources: [{ title: "Contact Us", url: "/contact" }],
@@ -245,9 +283,9 @@ export function matchPresetResponse(query: string): PresetResponse | null {
   if (isHowToOrder(normalized)) {
     return {
       answer: {
-        title: "How to Order",
+        title: "How to Order & Pricing",
         summary:
-          "Reach our team by phone, WhatsApp, or our Contact & RFQ page for product availability, site guidance, and pricing.",
+          "Pricing depends on gate size, system choice, and site setup. Contact our team by phone, WhatsApp, or our Contact page for current prices and availability.",
         sections: [
           {
             heading: "Ordering Steps",

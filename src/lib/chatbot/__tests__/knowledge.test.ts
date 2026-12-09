@@ -42,7 +42,16 @@ function makeChatRequest(body: unknown, ip = "198.51.100.1"): Request {
 describe("chatbot knowledge builder", () => {
   it("builds structured documents with overview, labeled sections, and flat text", () => {
     const docs = buildKnowledgeBase();
-    expect(docs).toHaveLength(products.length + servicePages.length + 3);
+    expect(docs).toHaveLength(products.length + servicePages.length + 5);
+
+    const deaDoc = docs.find((doc) => doc.id === "page:dea");
+    expect(deaDoc?.url).toBe("/dea");
+    expect(deaDoc?.text).toContain("DEA");
+
+    const brandsDoc = docs.find((doc) => doc.id === "page:brands");
+    expect(brandsDoc?.url).toBe("/brands");
+    expect(brandsDoc?.text).toContain("Ditec");
+    expect(brandsDoc?.text).toContain("Omkar");
 
     const companyDoc = docs.find((doc) => doc.id === "company-info");
     expect(companyDoc).toBeDefined();

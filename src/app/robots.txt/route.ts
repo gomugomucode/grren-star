@@ -3,7 +3,14 @@ import { siteConfig } from "@/lib/site-config";
 
 export function GET() {
   const sitemapUrl = `${siteConfig.siteUrl}/sitemap.xml`;
-  const body = `User-agent: *\nAllow: /\nSitemap: ${sitemapUrl}\nHost: ${siteConfig.siteUrl.replace(/^https?:\/\//, "")}`;
+  const body = [
+    "User-agent: *",
+    "Allow: /",
+    "Disallow: /admin",
+    "Disallow: /api/",
+    `Sitemap: ${sitemapUrl}`,
+    `Host: ${siteConfig.siteUrl.replace(/^https?:\/\//, "")}`,
+  ].join("\n");
 
   return new NextResponse(body, {
     headers: {

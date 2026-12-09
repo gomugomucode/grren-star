@@ -1,3 +1,5 @@
+import { brands, getDealerStatusLabel } from "@/data/brands";
+import { deaData } from "@/data/dea";
 import {
   aboutPageContent,
   aboutSectionContent,
@@ -262,11 +264,91 @@ export function buildHomeDocument(): KnowledgeDocument {
   };
 }
 
+export function buildDeaDocument(): KnowledgeDocument {
+  const overview = [
+    ensureSentenceEnding(`${deaData.title} (${deaData.model})`),
+    ensureSentenceEnding(deaData.subtitle),
+    ensureSentenceEnding(deaData.summary),
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  const sections: KnowledgeSection[] = [
+    {
+      heading: "Motor Features",
+      items: deaData.motorFeatures.map(
+        (feature) => `${feature.name}: ${ensureSentenceEnding(feature.detail)}`
+      ),
+    },
+    {
+      heading: "Control Board",
+      items: [
+        ...deaData.controlBoardSpecs,
+        ...deaData.controlBoardCallouts.map(
+          (item) => `${item.name}: ${ensureSentenceEnding(item.detail)}`
+        ),
+      ],
+    },
+    {
+      heading: "Technical Specifications",
+      items: [
+        ...deaData.dimensionsSummary.map((d) => `${d.label}: ${d.value}`),
+        ...deaData.specifications.map((s) => `${s.label}: ${s.value}`),
+      ],
+    },
+  ];
+
+  return {
+    id: "page:dea",
+    title: `${deaData.title} (DEA)`,
+    url: "/dea",
+    overview,
+    sections,
+    text: buildFlatText(overview, sections),
+  };
+}
+
+export function buildBrandsDocument(): KnowledgeDocument {
+  const formatBrandName = (brand: (typeof brands)[number]) =>
+    brand.name.trim() ||
+    `${brand.slug.charAt(0).toUpperCase()}${brand.slug.slice(1)}`;
+
+  const overview = `Greenstar Suppliers supplies automation systems from ${brands
+    .map(formatBrandName)
+    .join(", ")} across ${siteConfig.coverage}.`;
+
+  const sections: KnowledgeSection[] = [
+    {
+      heading: "Supplied Brands",
+      items: brands.map((brand) => {
+        const parts = [
+          formatBrandName(brand),
+          getDealerStatusLabel(brand.dealerStatus),
+          brand.country ? `Origin: ${brand.country}` : null,
+          brand.description,
+        ].filter(Boolean);
+        return parts.join(" — ");
+      }),
+    },
+  ];
+
+  return {
+    id: "page:brands",
+    title: "Brands We Supply (Ditec, Omkar, DEA)",
+    url: "/brands",
+    overview,
+    sections,
+    text: buildFlatText(overview, sections),
+  };
+}
+
 export function buildKnowledgeBase(): KnowledgeDocument[] {
   return [
     buildCompanyInfoDocument(),
     buildAboutDocument(),
     buildHomeDocument(),
+    buildDeaDocument(),
+    buildBrandsDocument(),
     ...products.map(flattenProductDocument),
     ...servicePages.map(flattenServiceDocument),
   ];
