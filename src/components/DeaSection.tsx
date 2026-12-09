@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight, Cpu, Lock } from "lucide-react";
+import { ArrowRight, Cpu } from "lucide-react";
 import { deaData, type DeaDiagram } from "@/data/dea";
 import { createSignedAssetUrl } from "@/lib/signed-assets";
 import DeaSpecsTable from "@/components/DeaSpecsTable";
@@ -32,8 +32,7 @@ function DiagramCard({
             sizes={sizes}
           />
         ) : (
-          <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-center px-4 text-slate-500">
-            <Lock className="h-5 w-5 text-slate-400" />
+          <div className="flex h-full w-full items-center justify-center text-center px-4 text-slate-500">
             <span className="text-xs font-medium">
               Protected diagram unavailable (asset signing unconfigured)
             </span>

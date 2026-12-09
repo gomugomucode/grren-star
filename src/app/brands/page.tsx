@@ -103,8 +103,10 @@ export default function BrandsPage() {
                         href={`/brands/${brand.slug}`}
                         className="inline-flex items-center gap-2 rounded-xl bg-slate-900 hover:bg-green-700 px-4 py-2.5 text-sm font-semibold text-white transition-colors"
                       >
-                        View {brand.name}
-                        {brandProducts.length > 0 ? ` (${brandProducts.length})` : ""}
+                        View {brandDisplayName}
+                        {brandProducts.length + (brand.models?.length ?? 0) > 0
+                          ? ` (${brandProducts.length + (brand.models?.length ?? 0)})`
+                          : ""}
                         <ArrowRight className="h-4 w-4" />
                       </Link>
 

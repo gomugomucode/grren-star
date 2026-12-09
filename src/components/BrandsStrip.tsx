@@ -38,9 +38,9 @@ export default function BrandsStrip({
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           {brands.map((brand) => {
-            const productCount = products.filter(
-              (product) => product.brandSlug === brand.slug
-            ).length;
+            const productCount =
+              products.filter((product) => product.brandSlug === brand.slug).length +
+              (brand.models?.length ?? 0);
 
             return (
               <Link

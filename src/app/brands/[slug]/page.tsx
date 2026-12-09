@@ -14,8 +14,12 @@ import {
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { brands, getBrandBySlug, getDealerStatusLabel } from "@/data/brands";
+import { deaData } from "@/data/dea";
 import { products } from "@/lib/products";
+import { createSignedAssetUrl } from "@/lib/signed-assets";
 import { getTelLink, getWhatsAppLink, siteConfig } from "@/lib/site-config";
+
+export const dynamic = "force-dynamic";
 
 type BrandPageProps = {
   params: Promise<{ slug: string }>;
@@ -66,8 +70,19 @@ export default async function BrandDetailPage({ params }: BrandPageProps) {
     brand.name.trim() ||
     `${brand.slug.charAt(0).toUpperCase()}${brand.slug.slice(1)}`;
   const brandProducts = products.filter((product) => product.brandSlug === brand.slug);
+  const brandModels = brand.models ?? [];
   const statusLabel = getDealerStatusLabel(brand.dealerStatus);
   const whatsappMessage = `Hello ${siteConfig.name}, I would like pricing and availability for ${brandDisplayName} automation products.`;
+
+  const isDea = brand.slug === "dea";
+  const deaMotorSrc = isDea ? createSignedAssetUrl(deaData.productImage.privatePath) : null;
+  const deaDiagrams = isDea
+    ? deaData.diagrams.map((diagram) => ({
+        ...diagram,
+        signedSrc: createSignedAssetUrl(diagram.privatePath),
+      }))
+    : [];
+  const deaDimensionsDiagram = deaDiagrams.find((d) => d.id === "dimensions");
 
   return (
     <div className="flex min-h-screen flex-col bg-white text-slate-900 font-sans">
@@ -113,14 +128,14 @@ export default async function BrandDetailPage({ params }: BrandPageProps) {
                 {brand.logoAllowed && brand.logo ? (
                   <Image
                     src={brand.logo}
-                    alt={`${brand.name} logo`}
+                    alt={`${brandDisplayName} logo`}
                     width={140}
                     height={52}
                     className="h-12 w-auto object-contain"
                   />
                 ) : null}
                 <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight text-slate-900">
-                  {brand.name}
+                  {brandDisplayName}
                 </h1>
               </div>
 
@@ -134,31 +149,210 @@ export default async function BrandDetailPage({ params }: BrandPageProps) {
                 </p>
               ) : null}
 
-              {brand.officialUrl ? (
-                <div className="mt-6">
+              <div className="mt-6 flex flex-wrap gap-3">
+                {brand.officialUrl ? (
                   <a
                     href={brand.officialUrl}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white hover:border-green-600 hover:text-green-700 px-4 py-2.5 text-sm font-semibold text-slate-700 transition-colors"
                   >
-                    Visit official {brand.name} website
+                    Visit official {brandDisplayName} website
                     <ExternalLink className="h-4 w-4" />
                   </a>
-                </div>
-              ) : null}
+                ) : null}
+                {isDea ? (
+                  <Link
+                    href="/dea"
+                    className="inline-flex items-center gap-2 rounded-xl bg-slate-900 hover:bg-green-700 px-4 py-2.5 text-sm font-semibold text-white transition-colors"
+                  >
+                    Explore full DEA specs &amp; wiring
+                    <ArrowRight className="h-4 w-4" />
+                  </Link>
+                ) : null}
+              </div>
             </div>
           </div>
         </section>
 
-        <section className="py-14 lg:py-20">
+        {isDea ? (
+          <section className="py-14 lg:py-20 border-t border-slate-200 bg-white">
+            <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+              <div className="max-w-2xl mb-8">
+                <p className="text-xs font-bold text-green-700 tracking-[0.2em] uppercase mb-2">
+                  Motor &amp; Dimensions
+                </p>
+                <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
+                  DEA Motor Unit &amp; Physical Dimensions
+                </h2>
+                <p className="mt-2 text-sm sm:text-base text-slate-600">
+                  Italian-made 24V DC sliding gate operator unit, mounting plate footprint, and
+                  concrete foundation measurements.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
+                {deaData.dimensionsSummary.map((item) => (
+                  <div
+                    key={item.label}
+                    className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3.5"
+                  >
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                      {item.label}
+                    </p>
+                    <p className="mt-1 text-sm font-bold text-slate-900">{item.value}</p>
+                  </div>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-[0.85fr_1.15fr] gap-6 items-stretch mb-8">
+                <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm flex flex-col items-center justify-center">
+                  <div className="relative aspect-[3/4] w-full max-w-[300px] overflow-hidden rounded-xl bg-white">
+                    {deaMotorSrc ? (
+                      <Image
+                        src={deaMotorSrc}
+                        alt={deaData.productImage.alt}
+                        fill
+                        unoptimized
+                        className="object-contain p-2"
+                        sizes="(max-width: 1024px) 100vw, 320px"
+                      />
+                    ) : (
+                      <div className="flex h-full w-full items-center justify-center text-center px-4 text-slate-500">
+                        <span className="text-xs font-medium">
+                          DEA motor image unavailable until ASSET_SIGNING_SECRET is configured.
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                  <p className="mt-3 text-xs font-semibold text-slate-700 text-center">
+                    {deaData.title} ({deaData.model})
+                  </p>
+                </div>
+
+                {deaDimensionsDiagram ? (
+                  <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-sm flex flex-col justify-between">
+                    <div className="relative aspect-[11/10] w-full overflow-hidden rounded-xl bg-white">
+                      {deaDimensionsDiagram.signedSrc ? (
+                        <Image
+                          src={deaDimensionsDiagram.signedSrc}
+                          alt={deaDimensionsDiagram.alt}
+                          fill
+                          unoptimized
+                          className="object-contain p-2"
+                          sizes="(max-width: 1024px) 100vw, 55vw"
+                        />
+                      ) : (
+                        <div className="flex h-full w-full items-center justify-center text-center px-4 text-slate-500">
+                          <span className="text-xs font-medium">
+                            DEA dimensions diagram unavailable until ASSET_SIGNING_SECRET is configured.
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                    <p className="mt-3 text-xs font-semibold text-slate-700">
+                      {deaDimensionsDiagram.title} — {deaDimensionsDiagram.caption}
+                    </p>
+                  </div>
+                ) : null}
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                {deaDiagrams
+                  .filter((diagram) => diagram.id !== "dimensions")
+                  .map((diagram) => (
+                    <div
+                      key={diagram.id}
+                      className="rounded-2xl border border-slate-200 bg-slate-50/70 overflow-hidden shadow-sm flex flex-col"
+                    >
+                      <div className="relative aspect-[16/10] bg-white border-b border-slate-200 p-2">
+                        {diagram.signedSrc ? (
+                          <Image
+                            src={diagram.signedSrc}
+                            alt={diagram.alt}
+                            fill
+                            unoptimized
+                            className="object-contain p-2"
+                            sizes="(max-width: 768px) 100vw, 33vw"
+                          />
+                        ) : (
+                          <div className="flex h-full w-full items-center justify-center text-center px-4 text-slate-500">
+                            <span className="text-xs font-medium">
+                              DEA diagram unavailable until ASSET_SIGNING_SECRET is configured.
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                      <div className="p-4">
+                        <h3 className="text-sm font-bold text-slate-900">{diagram.title}</h3>
+                        <p className="mt-1 text-xs text-slate-600 leading-relaxed">
+                          {diagram.caption}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+              </div>
+            </div>
+          </section>
+        ) : null}
+
+        <section className="py-14 lg:py-20 border-t border-slate-100">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 mb-6">
-              {brand.name} systems at {siteConfig.shortName}
+              {brandDisplayName} systems &amp; models at {siteConfig.shortName}
             </h2>
 
-            {brandProducts.length > 0 ? (
+            {brandModels.length > 0 || brandProducts.length > 0 ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                {brandModels.map((model) => (
+                  <Link
+                    key={model.name}
+                    href={model.href}
+                    className="group rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-sm hover:border-green-300 hover:shadow-md transition-all flex flex-col"
+                  >
+                    {model.image ? (
+                      <div className="relative aspect-[4/3] bg-slate-100">
+                        <Image
+                          src={model.image}
+                          alt={model.name}
+                          fill
+                          className="object-cover group-hover:scale-105 transition-transform duration-500"
+                          sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                        />
+                      </div>
+                    ) : null}
+                    <div className="p-5 flex-1 flex flex-col justify-between">
+                      <div>
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-green-700 mb-1">
+                          {model.category}
+                        </p>
+                        <h3 className="text-lg font-bold text-slate-900 group-hover:text-green-700 transition-colors">
+                          {model.name}
+                        </h3>
+                        <p className="mt-2 text-sm text-slate-600 leading-relaxed">
+                          {model.summary}
+                        </p>
+                        {model.specs && model.specs.length > 0 ? (
+                          <div className="mt-3 flex flex-wrap gap-1.5">
+                            {model.specs.map((spec) => (
+                              <span
+                                key={spec}
+                                className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700"
+                              >
+                                {spec}
+                              </span>
+                            ))}
+                          </div>
+                        ) : null}
+                      </div>
+                      <span className="mt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-green-700">
+                        {isDea ? "Explore DEA specifications" : "View system category"}
+                        <ArrowRight className="h-4 w-4" />
+                      </span>
+                    </div>
+                  </Link>
+                ))}
+
                 {brandProducts.map((product) => (
                   <Link
                     key={product.slug}
@@ -194,7 +388,7 @@ export default async function BrandDetailPage({ params }: BrandPageProps) {
             ) : (
               <div className="rounded-2xl border border-slate-200 bg-slate-50 p-6 sm:p-8">
                 <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
-                  Specific {brand.name} model allocations are matched to each site on request. Browse our system categories or contact our team directly for availability and compatible kits.
+                  Specific {brandDisplayName} model allocations are matched to each site on request. Browse our system categories or contact our team directly for availability and compatible kits.
                 </p>
                 <div className="mt-4">
                   <Link
@@ -215,7 +409,7 @@ export default async function BrandDetailPage({ params }: BrandPageProps) {
             <div className="rounded-2xl bg-white border border-slate-200 p-6 sm:p-8 shadow-sm flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
               <div>
                 <h2 className="text-2xl font-bold text-slate-900">
-                  Request pricing or compatibility advice for {brand.name}
+                  Request pricing or compatibility advice for {brandDisplayName}
                 </h2>
                 <p className="mt-2 text-sm sm:text-base text-slate-600">
                   Call or message our team in {siteConfig.address.city} for stock availability and delivery across {siteConfig.coverage}.

@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import path from "node:path";
 
 const PRIVATE_ASSET_ROOT = path.resolve(process.cwd(), "assets", "private");
@@ -27,12 +27,26 @@ function isStrongAssetSecret(secret: string | undefined): secret is string {
 }
 
 // Strict key separation: never fall back to ADMIN_SESSION_SECRET.
+// In local `next dev` (NODE_ENV === "development") only, generate an ephemeral per-process
+// key when ASSET_SIGNING_SECRET is unset so diagrams render without exposing static files.
+const globalForAssets = globalThis as typeof globalThis & {
+  devAssetSecret?: string;
+};
+
 function getAssetSigningSecret(): string | null {
   const secret = process.env.ASSET_SIGNING_SECRET?.trim();
-  if (!isStrongAssetSecret(secret)) {
-    return null;
+  if (isStrongAssetSecret(secret)) {
+    return secret;
   }
-  return secret;
+
+  if (process.env.NODE_ENV === "development") {
+    if (!globalForAssets.devAssetSecret) {
+      globalForAssets.devAssetSecret = randomBytes(32).toString("base64url");
+    }
+    return globalForAssets.devAssetSecret;
+  }
+
+  return null;
 }
 
 export function isAssetSigningConfigured(): boolean {

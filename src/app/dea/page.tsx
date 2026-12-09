@@ -6,7 +6,6 @@ import {
   CheckCircle2,
   ChevronRight,
   Cpu,
-  Lock,
   MessageCircle,
   Phone,
 } from "lucide-react";
@@ -142,8 +141,7 @@ export default function DeaPage() {
                     sizes="(max-width: 1024px) 100vw, 50vw"
                   />
                 ) : (
-                  <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-center px-6 text-slate-500">
-                    <Lock className="h-6 w-6 text-slate-400" />
+                  <div className="flex h-full w-full items-center justify-center text-center px-6 text-slate-500">
                     <span className="text-xs font-medium">
                       Protected diagram unavailable until ASSET_SIGNING_SECRET is configured.
                     </span>
@@ -201,8 +199,7 @@ export default function DeaPage() {
                       sizes="(max-width: 1024px) 100vw, 52vw"
                     />
                   ) : (
-                    <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-center px-6 text-slate-500">
-                      <Lock className="h-6 w-6 text-slate-400" />
+                    <div className="flex h-full w-full items-center justify-center text-center px-6 text-slate-500">
                       <span className="text-xs font-medium">
                         Protected diagram unavailable until ASSET_SIGNING_SECRET is configured.
                       </span>
@@ -282,8 +279,7 @@ export default function DeaPage() {
                       sizes="(max-width: 1024px) 100vw, 60vw"
                     />
                   ) : (
-                    <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-center px-6 text-slate-500">
-                      <Lock className="h-6 w-6 text-slate-400" />
+                    <div className="flex h-full w-full items-center justify-center text-center px-6 text-slate-500">
                       <span className="text-xs font-medium">
                         Protected diagram unavailable until ASSET_SIGNING_SECRET is configured.
                       </span>
@@ -372,8 +368,7 @@ export default function DeaPage() {
                       sizes="(max-width: 1024px) 100vw, 320px"
                     />
                   ) : (
-                    <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-center px-4 text-slate-500">
-                      <Lock className="h-6 w-6 text-slate-400" />
+                    <div className="flex h-full w-full items-center justify-center text-center px-4 text-slate-500">
                       <span className="text-xs font-medium">
                         Protected image unavailable until ASSET_SIGNING_SECRET is configured.
                       </span>
@@ -394,8 +389,7 @@ export default function DeaPage() {
                       sizes="(max-width: 1024px) 100vw, 55vw"
                     />
                   ) : (
-                    <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-center px-6 text-slate-500">
-                      <Lock className="h-6 w-6 text-slate-400" />
+                    <div className="flex h-full w-full items-center justify-center text-center px-6 text-slate-500">
                       <span className="text-xs font-medium">
                         Protected diagram unavailable until ASSET_SIGNING_SECRET is configured.
                       </span>
